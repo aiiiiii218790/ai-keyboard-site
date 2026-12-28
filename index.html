@@ -1,0 +1,1554 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Aiの键盘美化模块</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+:root{--bg:#141519;--panel:#22242b;--border:#3a3d46;--accent:#4c8dff;--accent2:#7a5cff;--text:#eceef2;--muted:#9aa0ab;--sheet:#262931;--ok:#3ecf8e;--r:12px}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--text);display:flex;flex-direction:column;overflow:hidden}
+button{font-family:inherit}
+/* ---------- 顶栏 ---------- */
+header{flex:none;padding:max(8px,env(safe-area-inset-top)) 8px 8px;background:linear-gradient(180deg,#262932,#22242b);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:6px;z-index:10}
+header .brand{display:flex;align-items:center;gap:5px;font-size:15px;font-weight:700;white-space:nowrap;letter-spacing:.3px}
+header .brand b{background:linear-gradient(90deg,#7aa5ff,#c58bff);-webkit-background-clip:text;background-clip:text;color:transparent}
+header .spacer{flex:1}
+.ibtn{background:transparent;border:1px solid var(--border);color:var(--text);border-radius:9px;padding:8px 10px;font-size:13px;cursor:pointer;min-height:36px;transition:background .15s,border-color .15s}
+.ibtn:active{filter:brightness(1.2)}
+.ibtn.primary{background:linear-gradient(135deg,var(--accent),var(--accent2));border-color:transparent;color:#fff;font-weight:600}
+.ibtn.icon{padding:8px 9px}
+/* ---------- 布局 chips ---------- */
+#chips{flex:none;display:flex;gap:7px;padding:8px 10px;overflow-x:auto;background:var(--panel);scrollbar-width:none}
+#chips::-webkit-scrollbar{display:none}
+.chip{flex:none;padding:7px 14px;border-radius:16px;border:1px solid var(--border);background:transparent;color:var(--muted);font-size:13px;cursor:pointer;white-space:nowrap;transition:.15s}
+.chip.on{background:linear-gradient(135deg,var(--accent),var(--accent2));border-color:transparent;color:#fff;font-weight:600}
+/* ---------- 预览区 ---------- */
+main{flex:1;min-height:0;display:flex;align-items:flex-end;justify-content:center;overflow:hidden;position:relative}
+#phone{width:min(400px,100vw);background:#000;border-radius:20px 20px 0 0;padding:8px 6px 0;box-shadow:0 -4px 30px rgba(0,0,0,.5)}
+#screen{background:#111;border-radius:12px 12px 0 0;overflow:hidden;transform-origin:top left}
+#candidate{height:34px;background:#f5f5f5;display:flex;align-items:center;padding:0 10px;font-size:14px;color:#333;gap:8px;overflow:hidden;white-space:nowrap}
+#keyboard{position:relative;background-size:cover;background-position:center}
+.key{position:absolute;display:flex;align-items:center;justify-content:center;cursor:pointer;user-select:none;transition:filter .07s,transform .07s;border:1px solid transparent;touch-action:none;background-size:cover;background-position:center}
+.key:hover{box-shadow:0 0 0 2px var(--accent)}
+.key.selected{box-shadow:0 0 0 3px #ffb020!important}
+.key.pressed{filter:brightness(.82);transform:scale(var(--pscale,.94));box-shadow:0 2px 8px rgba(0,0,0,.35)}
+.key.special{font-size:12px}
+.key.numkey{flex-direction:column;gap:1px;line-height:1.05;padding:2px 0}
+.key.numkey .k-num{font-weight:600;opacity:.9}
+.key.numkey .k-en{letter-spacing:.5px;opacity:.75}
+#hint{position:absolute;top:8px;left:50%;transform:translateX(-50%);font-size:11px;color:var(--muted);background:rgba(0,0,0,.35);padding:4px 10px;border-radius:10px;pointer-events:none}
+/* ---------- 实时预览条 ---------- */
+#livebar{flex:none;display:flex;align-items:center;gap:8px;padding:6px 10px;background:var(--panel);border-top:1px solid var(--border);overflow:hidden}
+#liveBtn{min-height:30px;padding:5px 10px;font-size:12px;flex:none;border-radius:14px}
+#livebar.on #liveBtn{background:linear-gradient(135deg,var(--accent),var(--accent2));border-color:transparent;color:#fff}
+#liveTip{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* ---------- 状态栏 ---------- */
+#statusbar{flex:none;padding:6px 12px;font-size:11px;color:var(--muted);background:var(--panel);border-top:1px solid var(--border);display:flex;justify-content:space-between;gap:8px;white-space:nowrap;overflow:hidden}
+#st2{flex:none}
+#st{overflow:hidden;text-overflow:ellipsis}
+/* ---------- 底部编辑面板（抽屉） ---------- */
+#mask{position:fixed;inset:0;background:rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:opacity .2s;z-index:40}
+#mask.on{opacity:1;pointer-events:auto}
+#sheet{position:fixed;left:0;right:0;bottom:0;z-index:50;background:var(--sheet);border-radius:16px 16px 0 0;transform:translateY(105%);transition:transform .22s ease-out;max-height:70vh;display:flex;flex-direction:column;padding-bottom:max(10px,env(safe-area-inset-bottom))}
+#sheet.on{transform:translateY(0)}
+#grab{width:38px;height:4px;border-radius:2px;background:var(--border);margin:8px auto 4px;flex:none}
+#sheetTabs{flex:none;display:flex;gap:6px;padding:2px 12px 6px;overflow-x:auto;scrollbar-width:none;border-bottom:1px solid var(--border)}
+#sheetTabs::-webkit-scrollbar{display:none}
+.tab{flex:none;padding:7px 12px;border-radius:14px;border:1px solid var(--border);background:transparent;color:var(--muted);font-size:12px;cursor:pointer;white-space:nowrap}
+.tab.on{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+#sheetBody{overflow-y:auto;padding:6px 14px 12px;-webkit-overflow-scrolling:touch}
+.pane{display:none}
+.pane.on{display:block}
+#sheetBody h3{font-size:11px;color:var(--muted);margin:14px 0 8px;letter-spacing:1px;display:flex;align-items:center;gap:6px}
+#sheetBody h3:first-child{margin-top:6px}
+#sheetBody h3::before{content:'';width:3px;height:11px;border-radius:2px;background:linear-gradient(180deg,var(--accent),var(--accent2))}
+.row{display:flex;align-items:center;gap:8px;margin-bottom:9px;min-height:36px}
+.row label{font-size:13px;width:72px;color:var(--muted);flex-shrink:0}
+.row .val{font-size:11px;color:var(--muted);flex:none;min-width:30px;text-align:right}
+.row input[type=color]{width:44px;height:34px;border:none;background:none;cursor:pointer;padding:0}
+.row input[type=number],.row select,.row input[type=text]{flex:1;background:var(--bg);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:9px 10px;font-size:14px;min-width:0}
+.row input[type=range]{flex:1;accent-color:var(--accent)}
+.row input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent)}
+.sz{font-size:11px;color:var(--muted);margin:-3px 0 9px;line-height:1.6;opacity:.85}
+.pal{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+.pal i{width:34px;height:34px;border-radius:8px;cursor:pointer;border:2px solid var(--border)}
+.btnrow{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+.btnrow button{flex:1;min-width:96px;padding:10px 8px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:13px;cursor:pointer}
+.btnrow button.primary{background:linear-gradient(135deg,var(--accent),var(--accent2));border-color:transparent;color:#fff}
+#keyprop{background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:10px;display:none;margin-bottom:4px}
+#keyprop.on{display:block}
+#srcBox{width:100%;min-height:150px;max-height:300px;background:var(--bg);border:1px solid var(--border);color:#cfe6ff;border-radius:8px;padding:9px 10px;font:11px/1.6 ui-monospace,Menlo,Consolas,monospace;white-space:pre;overflow:auto;margin-bottom:9px;resize:vertical}
+.note{font-size:11.5px;color:var(--muted);line-height:1.7}
+/* ---------- 我的分栏 ---------- */
+#pane-me{padding-top:4px}
+.loginBox{background:linear-gradient(135deg,#2b2f3a,#262931);border:1px solid var(--border);border-radius:var(--r);padding:22px 18px;text-align:center;margin:4px 0 8px}
+.loginBox .lgIcon{font-size:38px;line-height:1.1}
+.loginBox h4{font-size:16px;font-weight:700;margin:10px 0 6px}
+.loginBox p.lgDesc{font-size:11.5px;color:var(--muted);line-height:1.8;margin-bottom:14px}
+.loginBox input[type=text]{width:100%;background:var(--bg);border:1px solid var(--border);color:var(--text);border-radius:9px;padding:11px 12px;font-size:14px;text-align:center;margin-bottom:10px}
+.loginBox .ibtn{width:100%}
+.loginOpts{display:flex;justify-content:center;gap:12px;flex-wrap:wrap;font-size:10.5px;color:var(--muted);margin-top:12px}
+.meTrial{font-variant-numeric:tabular-nums;color:var(--ok);font-weight:700;font-size:14px}
+.meTrial.over{color:#ff7a7a}
+.meCard{display:flex;align-items:center;gap:14px;background:linear-gradient(135deg,#2b2f3a,#262931);border:1px solid var(--border);border-radius:var(--r);padding:16px;margin-bottom:12px}
+#meAvatar{width:62px;height:62px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-size:30px;background:linear-gradient(135deg,#7aa5ff,#c58bff);overflow:hidden}
+#meAvatar img{width:100%;height:100%;object-fit:cover;display:block}
+.meInfo{flex:1;min-width:0}
+.meName{display:flex;align-items:center;gap:6px;font-size:17px;font-weight:700;margin-bottom:5px}
+.meName span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.meVip{flex:none;font-size:10px;font-weight:700;padding:2px 6px;border-radius:8px;background:linear-gradient(135deg,#ffd27a,#ffb020);color:#3a2a00}
+.meUid{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis}
+.meRow{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--panel);border:1px solid var(--border);border-radius:var(--r);padding:12px 14px;margin-bottom:8px;font-size:13px}
+.meRow>span{flex:none;color:var(--muted)}
+.meRow>div,.meRow>b,.meRow>span:last-child{text-align:right;min-width:0}
+.meRow input[type=text]{width:96px;background:var(--bg);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:7px 8px;font-size:13px}
+.meRow .ibtn{min-height:34px;padding:7px 10px;font-size:12px}
+.meExpire{font-variant-numeric:tabular-nums;color:var(--ok);font-weight:600}
+#pane-me .sz{margin:8px 0 0}
+
+/* ---------- 充值套餐弹窗 ---------- */
+#payModal{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.62);display:none;align-items:flex-end;justify-content:center}
+#payModal.on{display:flex}
+#payBox{width:min(420px,100vw);max-height:86vh;overflow-y:auto;background:var(--sheet);border:1px solid var(--border);border-radius:18px 18px 0 0;padding:14px 14px max(16px,env(safe-area-inset-bottom))}
+#payHead{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+#payHead h3{font-size:15px;font-weight:700;flex:1}
+#payHead .ibtn{min-height:32px;padding:6px 10px;font-size:12px}
+#payDesc{font-size:11px;color:var(--muted);line-height:1.7;margin-bottom:12px}
+.planGrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.planCard{background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:12px 10px;cursor:pointer;text-align:left;transition:.15s}
+.planCard.on{border-color:var(--accent);background:linear-gradient(135deg,rgba(76,141,255,.18),rgba(122,92,255,.12))}
+.planCard b{font-size:14px;display:block}
+.planCard .price{font-size:19px;font-weight:700;color:#ffd27a;margin:4px 0 2px;font-variant-numeric:tabular-nums}
+.planCard small{font-size:11px;color:var(--muted)}
+#payStep2,#payStep3{display:none;margin-top:4px}
+.chanRow{display:flex;gap:8px;margin-bottom:10px}
+.chanRow button{flex:1;padding:12px 8px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:13px;cursor:pointer}
+.chanRow button.on{border-color:var(--accent);background:linear-gradient(135deg,rgba(76,141,255,.2),rgba(122,92,255,.12));font-weight:600}
+.codeBox{background:var(--bg);border:1px dashed var(--accent);border-radius:10px;padding:12px;text-align:center;font:14px/1.8 ui-monospace,Menlo,Consolas,monospace;color:#cfe6ff;word-break:break-all;margin:10px 0}
+.payMsg{font-size:12px;color:var(--muted);line-height:1.7;margin-top:8px}
+.payMsg.ok{color:var(--ok)}.payMsg.bad{color:#ff7a7a}
+
+/* ---------- 动效 ---------- */
+#petalCanvas{position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:6;border-radius:inherit}
+@keyframes kbBreath{0%,100%{filter:brightness(1)}50%{filter:brightness(1.06)}}
+.key.fx-breathe{animation:kbBreath 2.4s ease-in-out infinite}
+@media (max-width:360px){
+  header .brand{font-size:13px}
+  .ibtn{font-size:12px;padding:8px 8px}
+  .row label{width:64px}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">🐾 <b>Aiの键盘美化模块</b></div>
+  <div class="spacer"></div>
+  <button class="ibtn" onclick="$('fileIn').click()">导入底包</button>
+  <button class="ibtn icon" onclick="resetSkin()">重置</button>
+  <button class="ibtn primary" onclick="openSheet()">🎛️ 编辑</button>
+  <input type="file" id="fileIn" accept=".zip,.json,.xml,.bbs,.bds,.bdi,.bda" style="display:none" onchange="importSkin(this)">
+  <input type="file" id="bgIn" accept="image/png,image/jpeg,image/webp" style="display:none" onchange="loadBgImage(this)">
+  <input type="file" id="keyIn" accept="image/png,image/jpeg,image/webp" style="display:none" onchange="loadKeyImage(this)">
+  <input type="file" id="soundIn" accept="audio/*,.mp3,.wav,.ogg,.m4a,.aac" style="display:none" onchange="loadSoundFile(this)">
+  <input type="file" id="oneKeyIn" accept="image/png,image/jpeg,image/webp" style="display:none" onchange="oneKeyBg(this)">
+  <input type="file" id="oneSelKeyIn" accept="image/png,image/jpeg,image/webp" style="display:none" onchange="oneSelKeyBg(this)">
+</header>
+
+<div id="chips"></div>
+
+<main>
+  <div id="phone">
+    <div id="screen" style="width:360px">
+      <div id="candidate">百度输入法&nbsp;皮肤预览&nbsp;&nbsp;候选词示例</div>
+      <div id="keyboard"></div>
+    </div>
+  </div>
+  <div id="hint">点按播放按下态 · 拖动调位置 · 点住不动可编辑</div>
+</main>
+
+<div id="livebar">
+  <button class="ibtn" id="liveBtn" onclick="toggleLive()">👁 实时预览：关</button>
+  <span id="liveTip">开启后，改颜色 / 圆角 / 字体 / 贴图 / 动效会立刻反映到键盘预览</span>
+</div>
+
+<div id="statusbar"><span id="st">就绪</span><span id="st2"></span></div>
+
+<div id="mask" onclick="closeSheet()"></div>
+<div id="sheet">
+  <div id="grab"></div>
+  <div id="sheetTabs"></div>
+  <div id="sheetBody">
+    <div class="pane" id="pane-key">
+      <div id="keyprop">
+        <h3>选中按键</h3>
+        <div class="row"><label>字符</label><input type="text" id="kChar"></div>
+        <div class="row" id="kNumRow" style="display:none"><label>数字</label><input type="text" id="kNum" maxlength="3"></div>
+        <div class="row" id="kEnRow" style="display:none"><label>英文字母</label><input type="text" id="kEn" maxlength="6"></div>
+        <div class="row"><label>背景色</label><input type="color" id="kBg"></div>
+        <div class="row"><label>按下色</label><input type="color" id="kPress"></div>
+        <div class="row"><label>文字色</label><input type="color" id="kText"></div>
+        <div class="row"><label>自定义宽</label><input type="number" id="kW" min="20" max="140"></div>
+        <div class="btnrow">
+          <button onclick="$('oneSelKeyIn').click()">🔁 换该键背景图</button>
+          <button onclick="clearSelKeyImg()">清除该键贴图</button>
+        </div>
+        <button class="ibtn" style="width:100%" onclick="clearKeyStyle()">清除按键自定义</button>
+      </div>
+      <h3>皮肤信息</h3>
+      <div class="row"><label>皮肤名称</label><input type="text" id="gSkinName" maxlength="40"></div>
+      <div class="row"><label>作者</label><input type="text" id="gAuthor" maxlength="30"></div>
+      <h3>全局外观</h3>
+      <div class="row"><label>键盘背景</label><input type="color" id="gBg"></div>
+      <p class="sz">打包进 .bds/.bdi 时按官方基准输出 res/back1.png＝480×312 px（对应 back1.til 的 SOURCE_RECT=0,0,480,312），高清包再给 960×624 px。</p>
+      <div class="row"><label>按下背景</label><input type="color" id="gPress"></div>
+      <p class="sz">尺寸必须与键盘底图完全一致（官方基准 480×312 px），仅整体压暗 8%~15%，两张不同尺寸会按下错位跳动。</p>
+      <div class="row"><label>按键背景</label><input type="color" id="gKeyBg"></div>
+      <div class="row"><label>按键文字</label><input type="color" id="gKeyText"></div>
+      <div class="row"><label>圆角</label><input type="number" id="gRadius" min="0" max="24"></div>
+      <div class="row"><label>字体大小</label><input type="number" id="gFont" min="10" max="26"></div>
+      <p class="sz">九键数字键：英文按此字号，数字比英文小两号自动跟随。</p>
+      <div class="row"><label>按键高度</label><input type="number" id="gKeyH" min="30" max="70"></div>
+      <div class="row"><label>按键间距</label><input type="number" id="gGap" min="2" max="16"></div>
+      <div class="row"><label>按下缩放</label><input type="number" id="gScale" step="0.01" min="0.7" max="1"></div>
+      <div class="row"><label>候选字号</label><input type="number" id="gCandFont" min="10" max="26"></div>
+    </div>
+
+    <div class="pane" id="pane-style">
+      <h3>皮肤预设</h3>
+      <div class="pal" id="palette"></div>
+      <div class="btnrow">
+        <button onclick="applyPreset('classic')">经典白</button>
+        <button onclick="applyPreset('dark')">暗夜黑</button>
+      </div>
+      <div class="btnrow">
+        <button onclick="applyPreset('pink')">樱花粉</button>
+        <button onclick="applyPreset('green')">护眼绿</button>
+        <button onclick="applyPreset('ocean')">深海蓝</button>
+      </div>
+      <h3>背景 / 按键贴图</h3>
+      <div class="btnrow">
+        <button onclick="$('bgIn').click()">上传键盘背景图</button>
+        <button onclick="clearBgImage()">清除背景图</button>
+      </div>
+      <div class="btnrow">
+        <button onclick="$('keyIn').click()">上传按键贴图</button>
+        <button onclick="clearKeyImage()">清除按键图</button>
+      </div>
+      <p class="sz">键盘背景图建议 ≥720×520 px（候选条官方基准 back2＝480×60 px，打包时自动裁出）；按键贴图请连选两张，第一张「普通态」、第二张「按下态」，建议 160×160 px 且四角透明。</p>
+      <h3>一键替换按键背景</h3>
+      <div class="btnrow">
+        <button class="primary" onclick="$('oneKeyIn').click()">🔁 一键替换全部按键背景</button>
+        <button onclick="clearKeyImage()">还原纯色按键</button>
+      </div>
+      <p class="sz">选一张图片即可铺满所有按键作为背景贴图，按下态会自动生成压暗版；若只想改单个键，先点选该键再用「换该键背景图」。建议 160×160 px、四角透明 PNG。</p>
+    </div>
+
+    <div class="pane" id="pane-fx">
+      <h3>字体</h3>
+      <div class="btnrow"><button onclick="$('fontIn').click()">⬆️ 上传字体文件</button></div>
+      <input type="file" id="fontIn" accept=".ttf,.otf,.woff,.woff2,.ttc" multiple style="display:none" onchange="loadFontFiles(this)">
+      <div class="row"><label>显示字体</label><select id="fontSel" onchange="applyFont()"></select></div>
+      <p class="note">支持 TTF / OTF / TTC / WOFF / WOFF2。字体仅在本页面有效：导出的配置只记录字体名，换设备打开时需重新上传同一字体文件。</p>
+      <h3>键盘音效</h3>
+      <div class="row"><label>启用音效</label><input type="checkbox" id="gSound"></div>
+      <div class="row"><label>音量</label><input type="range" id="gVol" min="0" max="1" step="0.05"><span class="val" id="gVolVal">60%</span></div>
+      <div class="btnrow">
+        <button onclick="useBuiltinSound()">内置咔哒音</button>
+        <button onclick="$('soundIn').click()">上传音效文件</button>
+        <button onclick="previewSound()">试听</button>
+      </div>
+      <div class="row"><label>当前音效</label><span id="soundName" style="font-size:13px;color:var(--muted)">内置咔哒音</span></div>
+      <p class="note">支持 MP3 / WAV / OGG / M4A，按键按下时播放。导出皮肤包会附带音效文件，换设备需重新导入同一底包或补传音效才能发声。</p>
+      <h3>飘落花瓣</h3>
+      <div class="row"><label>启用花瓣</label><input type="checkbox" id="fxPetalOn"></div>
+      <div class="row"><label>花瓣数量</label><input type="range" id="fxPetalCount" min="5" max="80" step="1" value="24"><span class="val" id="fxPetalCountVal">24</span></div>
+      <div class="row"><label>飘落速度</label><input type="range" id="fxPetalSpeed" min="0.2" max="3" step="0.1" value="1"><span class="val" id="fxPetalSpeedVal">1.0×</span></div>
+      <div class="row"><label>花瓣大小</label><input type="range" id="fxPetalSize" min="4" max="20" step="1" value="10"><span class="val" id="fxPetalSizeVal">10px</span></div>
+      <div class="row"><label>风力摆动</label><input type="range" id="fxPetalWind" min="0" max="2" step="0.1" value="0.6"><span class="val" id="fxPetalWindVal">0.6</span></div>
+      <div class="row"><label>花瓣颜色</label><input type="color" id="fxPetalColor" value="#ffb7c5"><span class="val" id="fxPetalColorVal">#ffb7c5</span></div>
+      <div class="btnrow"><button onclick="toggleBreathe()" id="fxBreatheBtn">按键呼吸光效：关</button></div>
+      <p class="sz">导出 .bda 动画包与工程皮肤包时动效参数会一并写入 animation.json，预览图会叠加当前花瓣画面。</p>
+    </div>
+
+    <div class="pane" id="pane-io">
+      <h3>导入 / 导出</h3>
+      <div class="btnrow">
+        <button onclick="$('fileIn').click()">📥 导入底包</button>
+        <button class="primary" onclick="exportSkin()">📦 工程皮肤包</button>
+      </div>
+      <p class="sz">底包支持 .bds / .bdi / .bda / .zip / .json / .xml / .bbs：会自动读取其中的配色、键位布局、字体、贴图与音效并还原预览。「工程皮肤包」是编辑器自用备份，仍为 .zip。</p>
+      <h3>官方格式导出（独立文件，非 zip）</h3>
+      <div class="btnrow">
+        <button class="primary" onclick="exportBds()">⬇ 导出 .bds</button>
+        <button class="primary" onclick="exportBdi()">⬇ 导出 .bdi</button>
+        <button class="primary" onclick="exportBda()">⬇ 导出 .bda</button>
+      </div>
+      <div class="btnrow">
+        <button onclick="exportAll3()">📚 三种格式一起导出</button>
+      </div>
+      <p class="sz">三个格式各自单独下载，一次点齐，不再是 zip 压缩包。<br>
+      .bds＝Android 皮肤包（zip 结构 land / port / res / Info.txt，安装目录 baidu/ime/skins）。<br>
+      .bdi＝iOS 皮肤包（zip 内根目录必须为 skin/，放入 /var/mobile/Library/Keyboard/BaiduInputMethod）。<br>
+      .bda＝动态皮肤动画包（animation.json 动效参数、音效与粒子资源，配合 .bds 使用）。</p>
+      <div class="btnrow">
+        <button onclick="buildSrc()">🔍 查看 bds 工程源码</button>
+        <button onclick="applySrc()">🔄 回读源码到预览</button>
+      </div>
+      <textarea id="srcBox" spellcheck="false" placeholder="点「查看 bds 工程源码」生成 port/gen.ini、config.ini、default.css、Info.txt 内容，可直接手改后点「回读源码到预览」。"></textarea>
+      <p class="sz">源码按皮肤工具的 ini / til / css 体例输出，键位坐标已换算到 480×312 竖屏基准。</p>
+      <div class="btnrow">
+        <button onclick="exportCover()">🖼️ 预览图</button>
+        <button onclick="exportKeys()">🔑 导出按键</button>
+        <button onclick="exportConfig()">💾 存配置</button>
+      </div>
+      <h3>说明</h3>
+      <p class="note">· 顶部 chips 可切换 26键 / 9键 / 笔画 / 手写 / 符号<br>
+      · 点按键盘播放按下态动画与音效，拖动键位调位置<br>
+      · 「存配置」下载 skin.json，可在电脑端继续编辑<br>
+      · .bds 与 .bdi 内容完全等价，只是打包根目录名与安装路径不同（Android 直接放 land/port/res，iOS 须套 skin/）</p>
+    </div>
+
+    <div class="pane" id="pane-me">
+      <div id="meLogin" class="loginBox">
+        <div class="lgIcon">🐾</div>
+        <h4>登录 / 注册</h4>
+        <p class="lgDesc">输入昵称即可进入，无需密码<br>首次注册按时间顺序分配 8 位 UID，赠送 30 分钟试用</p>
+        <input type="text" id="loginName" maxlength="16" placeholder="请输入昵称">
+        <button class="ibtn primary" onclick="doLogin()">进入 / 注册</button>
+        <div class="loginOpts"><span>🔓 无密码</span><span>#️⃣ 顺序 UID</span><span>⏱ 30 分钟试用</span></div>
+      </div>
+      <div id="meProfile" style="display:none">
+        <div class="meCard">
+          <div id="meAvatar">🐱</div>
+          <div class="meInfo">
+            <div class="meName"><span id="meName">--</span><span class="meVip">VIP</span></div>
+            <div class="meUid">UID：<span id="meUid">--</span></div>
+          </div>
+        </div>
+        <div class="meRow"><span>⏱ 试用剩余</span><b class="meTrial" id="meTrial">30:00</b></div>
+        <div class="meRow"><span>✏️ 修改资料</span>
+          <div style="display:flex;gap:6px;align-items:center">
+            <input type="text" id="meNameInput" maxlength="16" placeholder="昵称">
+            <button class="ibtn" onclick="pickAvatar()">换头像</button>
+            <button class="ibtn primary" onclick="saveMeProfile()">保存</button>
+          </div>
+          <input type="file" id="meAvatarIn" accept="image/*" style="display:none" onchange="changeAvatar(this)">
+        </div>
+        <div class="meRow"><span>🎟 卡密激活</span>
+          <div style="display:flex;gap:6px;align-items:center">
+            <input type="text" id="actCode" maxlength="24" placeholder="输入卡密" style="width:150px">
+            <button class="ibtn primary" onclick="activateByCode()">激活</button>
+          </div>
+        </div>
+        <div class="meRow"><span>⚙️ 服务地址</span>
+          <div style="display:flex;gap:6px;align-items:center">
+            <input type="text" id="svcAddr" placeholder="http://127.0.0.1:8787" style="width:150px">
+            <button class="ibtn" onclick="saveService()">保存</button>
+          </div>
+        </div>
+        <div class="meRow"><span>🎫 卡密到期时间</span><b class="meExpire" id="meExpire">--</b></div>
+        <div class="meRow"><span>📦 当前皮肤</span><span id="meSkin">--</span></div>
+        <div class="btnrow" style="margin-top:10px">
+          <button onclick="openRecharge()">💳 充值 / 续期</button>
+          <button onclick="logoutMe()">退出登录</button>
+          <button onclick="$('poolIn').click()">⬆ 导入卡密池</button>
+          <button onclick="exportOrders()">⬇ 导出订单</button>
+        </div>
+        <p class="sz">昵称、头像、UID 与试用信息仅在本机保存；进入「我的」分栏即开始 30 分钟倒计时。充值发放的卡密由管理后台签发，校验通过后才可激活对应有效期。</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<div id="payModal">
+  <div id="payBox">
+    <div id="payHead"><h3>💳 充值套餐</h3><button class="ibtn" onclick="closeRecharge()">✕ 关闭</button></div>
+    <p id="payDesc">选择套餐后可选微信 / 支付宝付款，支付成功后自动发放对应有效期的卡密并立即生效。</p>
+    <div id="payStep1">
+      <div class="planGrid" id="planGrid"></div>
+    </div>
+    <div id="payStep2">
+      <p class="sz" id="payChosen" style="font-size:12px"></p>
+      <h3 style="font-size:12px;color:var(--muted);margin:10px 0 8px">选择支付渠道</h3>
+      <div class="chanRow">
+        <button id="chWx" onclick="selectChannel('wx')">💚 微信支付</button>
+        <button id="chAli" onclick="selectChannel('ali')">💙 支付宝</button>
+      </div>
+      <div class="btnrow">
+        <button onclick="backToPlans()">‹ 返回套餐</button>
+        <button class="primary" onclick="doPay()">确认支付</button>
+      </div>
+    </div>
+    <div id="payStep3">
+      <div class="payMsg ok" id="payOk">✅ 支付成功，卡密已发放</div>
+      <div class="codeBox" id="payCode">--</div>
+      <div class="btnrow">
+        <button onclick="copyPayCode()">📋 复制卡密</button>
+        <button class="primary" onclick="closeRecharge()">完成</button>
+      </div>
+      <p class="payMsg" id="payEffect"></p>
+    </div>
+    <div class="btnrow" style="margin-top:10px">
+      <button onclick="$('poolIn').click()">⬆ 导入卡密池</button>
+      <button onclick="openMeImportHelp()">❓ 卡密池说明</button>
+    </div>
+    <input type="file" id="poolIn" accept=".json" style="display:none" onchange="importPool(this)">
+    <p class="payMsg" id="payHint"></p>
+  </div>
+</div>
+
+<script>
+// ================== 布局定义 ==================
+const _nk=(n,en)=>({n:n,en:en||''});
+const LAYOUTS = {
+  qwerty:{name:'26键',rows:[['q','w','e','r','t','y','u','i','o','p'],['a','s','d','f','g','h','j','k','l'],['⇧','z','x','c','v','b','n','m','⌫'],['符','，','空格','。','回车']]},
+  nine:{name:'9键',rows:[[_nk('1'),_nk('2','abc'),_nk('3','def'),'⌫'],[_nk('4','ghi'),_nk('5','jkl'),_nk('6','mno'),'分词'],[_nk('7','pqrs'),_nk('8','tuv'),_nk('9','wxyz'),'符'],['简/繁','，',_nk('0'),'空格','。','回车']]},
+  stroke:{name:'笔画',rows:[['一','丨','丿','丶','乛','⌫'],['符','，','空格','。','回车']]},
+  hand:{name:'手写',rows:[],panel:{h:170,label:'手写区域'}},
+  sym:{name:'符号',rows:[['1','2','3','4','5','6','7','8','9','0'],['@','#','¥','%','&','*','-','+','(',')'],['符','【','】','《','》','、','。','？','！','⌫'],['返回','空格','，','。','回车']]}
+};
+const WIDE = {'空格':4,'回车':2.2,'⇧':1.5,'⌫':1.5,'分词':1.5,'简/繁':1.6,'返回':1.6,'符':1.5,'，':1.3,'。':1.3};
+
+const state = { layout:'qwerty', kbBg:'#d8dce3', pressBg:'#c4c9d2', keyBg:'#ffffff', keyText:'#222222',
+  radius:6, font:15, keyH:44, gap:6, scale:0.94, keys:{}, fontFamily:'', candFont:14,
+  bgImg:'', keyImgN:'', keyImgP:'', pressBgImg:'', soundOn:true, soundVol:0.6, soundName:'内置咔哒音', soundExt:'builtin',
+  skinName:'我的自定义皮肤', author:'SkinEditor', landW:320, landH:220 };
+let historyStack=[];
+const kb=document.getElementById('keyboard'), KW=360;
+let selected=null;
+
+// ================== 自适应缩放 ==================
+function fitScreen(){
+  const w=Math.min(window.innerWidth,400)-12;
+  const s=w/KW;
+  const scr=$('screen'); scr.style.transform='scale('+s+')';
+  const kbH=parseFloat(kb.style.height)||220;
+  scr.style.height=(34+kbH)*s+'px';
+  $('phone').style.height=(34+kbH)*s+8+'px';
+}
+window.addEventListener('resize',fitScreen);
+window.addEventListener('orientationchange',()=>setTimeout(fitScreen,200));
+
+// ================== 字体管理 ==================
+const SYS_STACK='-apple-system,"PingFang SC","Microsoft YaHei",sans-serif';
+let loadedFonts=[]; // {family,label}
+function currentFontStack(){ return state.fontFamily ? ('"'+state.fontFamily+'",'+SYS_STACK) : SYS_STACK; }
+function refreshFontSel(){
+  const sel=$('fontSel'); const prev=state.fontFamily;
+  sel.innerHTML='';
+  const def=document.createElement('option'); def.value=''; def.textContent='系统默认字体'; sel.appendChild(def);
+  loadedFonts.forEach(f=>{ const o=document.createElement('option'); o.value=f.family; o.textContent=f.label; sel.appendChild(o); });
+  sel.value=loadedFonts.some(f=>f.family===prev)?prev:'';
+  if(sel.value==='') state.fontFamily='';
+}
+async function loadFontFiles(input){
+  const files=[...input.files]; input.value=''; if(!files.length) return;
+  pushHistory(); let okN=0;
+  for(const f of files){
+    const ext=(f.name.split('.').pop()||'').toLowerCase();
+    if(!['ttf','otf','woff','woff2','ttc'].includes(ext)){ setSt('不支持的字体格式：'+f.name); continue; }
+    const base=f.name.replace(/\.[^.]+$/,'')||f.name;
+    let family=base.replace(/[",\\]/g,'').replace(/\s+/g,'-'); if(!family) family='font_'+(loadedFonts.length+1);
+    let i=1; const stem=family; while(loadedFonts.some(x=>x.family===family)){ family=stem+'_'+(++i); }
+    try{
+      const buf=await f.arrayBuffer();
+      const ff=new FontFace(family,buf); await ff.load(); document.fonts.add(ff);
+      loadedFonts.push({family,label:base}); okN++;
+    }catch(err){ setSt('字体加载失败：'+base+' （'+f.name.split('.').pop()+' 可能不受支持）'); }
+  }
+  refreshFontSel();
+  if(okN){ state.fontFamily=loadedFonts[loadedFonts.length-1].family; $('fontSel').value=state.fontFamily; }
+  applyScreenFont(); buildKeys();
+  setSt(okN?('已加载 '+okN+' 个字体，已应用最新一个'):'未加载任何新字体');
+}
+function applyScreenFont(){ const scr=$('screen'); if(scr) scr.style.fontFamily=currentFontStack(); const cand=$('candidate'); if(cand) cand.style.fontSize=state.candFont+'px'; }
+function applyFont(){
+  state.fontFamily=$('fontSel').value||'';
+  applyScreenFont(); buildKeys();
+  setSt('显示字体：'+(state.fontFamily||'系统默认'));
+}
+
+// ================== 背景 / 按键贴图 ==================
+function readImg(file){ return new Promise((res,rej)=>{ const r=new FileReader(); r.onload=()=>res(r.result); r.onerror=rej; r.readAsDataURL(file); }); }
+async function loadBgImage(input){
+  const f=input.files[0]; input.value=''; if(!f) return;
+  pushHistory();
+  state.bgImg=await readImg(f);
+  applyBackground(); buildKeys();
+  setSt('已设置键盘背景图（'+f.name+'）');
+}
+function clearBgImage(){ pushHistory(); state.bgImg=''; applyBackground(); buildKeys(); setSt('已清除键盘背景图'); }
+async function loadKeyImage(input){
+  const files=[...input.files]; input.value=''; if(!files.length) return;
+  pushHistory();
+  if(files.length===1){ state.keyImgN=await readImg(files[0]); state.keyImgP=shadeDataURL(files[0]); }
+  else{ state.keyImgN=await readImg(files[0]); state.keyImgP=await readImg(files[1]); }
+  buildKeys();
+  setSt(files.length>1?'已设置按键贴图（普通+按下）':'已设置按键贴图（按下态自动压暗）');
+}
+function clearKeyImage(){ pushHistory(); state.keyImgN=''; state.keyImgP=''; buildKeys(); setSt('已清除按键贴图'); }
+async function oneKeyBg(input){
+  const f=input.files[0]; input.value=''; if(!f) return;
+  pushHistory();
+  state.keyImgN=await readImg(f);
+  state.keyImgP=await shadeFromUrl(state.keyImgN);
+  buildKeys();
+  setSt('已一键替换全部按键背景（'+f.name+'），按下态已自动压暗');
+}
+async function oneSelKeyBg(input){
+  const f=input.files[0]; input.value=''; if(!f) return;
+  if(!selected){ setSt('请先在键盘上点选要替换背景的按键'); return; }
+  pushHistory();
+  const url=await readImg(f);
+  const ks=state.keys[selected]||(state.keys[selected]={});
+  ks.imgN=url; ks.imgP=await shadeFromUrl(url);
+  buildKeys(); selectKey(selected);
+  setSt('已替换选中按键背景（'+f.name+'）');
+}
+function clearSelKeyImg(){ if(!selected){ setSt('请先选中按键'); return; } pushHistory(); const ks=state.keys[selected]; if(ks){ delete ks.imgN; delete ks.imgP; } buildKeys(); selectKey(selected); setSt('已清除该键背景贴图'); }
+// 用单张图生成压暗版作为按下态（canvas 叠加半透明黑）
+function shadeDataURL(file){
+  return new Promise(res=>{
+    const img=new Image(); img.onload=()=>{ const c=document.createElement('canvas'); c.width=img.width; c.height=img.height;
+      const x=c.getContext('2d'); x.drawImage(img,0,0); x.fillStyle='rgba(0,0,0,0.25)'; x.fillRect(0,0,c.width,c.height); res(c.toDataURL('image/png')); };
+    img.onerror=()=>res(''); img.src=URL.createObjectURL(file);
+  });
+}
+function applyBackground(){
+  if(state.bgImg){ kb.style.backgroundColor=state.kbBg; kb.style.backgroundImage='url('+state.bgImg+')'; kb.style.backgroundSize='cover'; kb.style.backgroundPosition='center'; }
+  else{ kb.style.backgroundImage='none'; kb.style.backgroundColor=state.kbBg; }
+}
+
+// ================== 键盘音效 ==================
+let actx=null, soundBuf=null;
+function ensureCtx(){ if(!actx){ try{ actx=new (window.AudioContext||window.webkitAudioContext)(); }catch(e){} } if(actx&&actx.state==='suspended') actx.resume(); return actx; }
+async function loadSoundFile(input){
+  const f=input.files[0]; input.value=''; if(!f) return;
+  ensureCtx(); if(!actx){ setSt('当前浏览器不支持 Web Audio 音效'); return; }
+  try{
+    const buf=await f.arrayBuffer();
+    soundBuf=await actx.decodeAudioData(buf);
+    state.soundName=f.name.replace(/\.[^.]+$/,''); state.soundExt=(f.name.split('.').pop()||'').toLowerCase();
+    $('soundName').textContent=state.soundName;
+    // 记录 base64 供导出
+    const dataUrl=await readImg(f); state.soundData=dataUrl;
+    previewSound();
+    setSt('已加载音效：'+state.soundName);
+  }catch(err){ setSt('音效解码失败，请换用 MP3/WAV/OGG 文件'); }
+}
+function useBuiltinSound(){
+  soundBuf=null; state.soundName='内置咔哒音'; state.soundExt='builtin'; state.soundData='';
+  $('soundName').textContent=state.soundName; previewSound(); setSt('已切换为内置咔哒音');
+}
+function previewSound(){ playSound(); }
+function playSound(){
+  if(!state.soundOn) return;
+  const ctx=ensureCtx(); if(!ctx) return;
+  const g=ctx.createGain(); g.gain.value=state.soundVol; g.connect(ctx.destination);
+  if(soundBuf){ const s=ctx.createBufferSource(); s.buffer=soundBuf; s.connect(g); s.start(); }
+  else{
+    // 合成短促咔哒音
+    const o=ctx.createOscillator(); o.type='square'; o.frequency.setValueAtTime(480,ctx.currentTime);
+    o.frequency.exponentialRampToValueAtTime(160,ctx.currentTime+0.05);
+    const og=ctx.createGain(); og.gain.setValueAtTime(0.5,ctx.currentTime); og.gain.exponentialRampToValueAtTime(0.001,ctx.currentTime+0.06);
+    o.connect(og); og.connect(g); o.start(); o.stop(ctx.currentTime+0.07);
+  }
+}
+
+// ================== 构建键盘 ==================
+function buildKeys(){
+  kb.innerHTML=''; selected=null; $('keyprop').classList.remove('on');
+  const gap=state.gap, kh=state.keyH;
+  applyBackground(); kb.style.width=KW+'px'; kb.style.padding=gap+'px';
+  kb.style.setProperty('--pscale',state.scale);
+  const L=LAYOUTS[state.layout]; let top=gap;
+  if(L.panel){
+    const p=document.createElement('div'); p.className='key special'; p.dataset.id='panel';
+    p.style.cssText=`left:${gap}px;top:${top}px;width:${KW-2*gap}px;height:${L.panel.h}px;background:${shade(state.kbBg,8)};color:#888;border-radius:${state.radius}px;font-size:13px;border-style:dashed`;
+    p.textContent=L.panel.label; kb.appendChild(p); attachKey(p); top+=L.panel.h+gap;
+  }
+  L.rows.forEach((row,ri)=>{
+    const weights=row.map(k=>WIDE[k]||1);
+    const unit=(KW-2*gap-gap*(row.length-1))/weights.reduce((a,b)=>a+b,0);
+    let left=gap;
+    row.forEach((k,ci)=>{
+      const w=unit*weights[ci], id=ri+'-'+ci;
+      const isNK = !!(k&&typeof k==='object');
+      const baseChar = isNK ? (k.n+(k.en||'')) : k;
+      if(!state.keys[id]) state.keys[id]={char:baseChar};
+      const ks=state.keys[id];
+      const el=document.createElement('div');
+      el.className='key'+((!isNK&&(k.length>1||'⇧⌫回车符'.includes(k)))?' special':'');
+      if(isNK) el.classList.add('numkey');
+      el.dataset.id=id; el.dataset.def=baseChar;
+      if(isNK){
+        const fs=Math.max(state.font-4,10), nfs=Math.max(fs-2,8);
+        el.innerHTML='<span class="k-num" style="font-size:'+nfs+'px">'+(ks.num||k.n)+'</span>'+
+          (k.en?'<span class="k-en" style="font-size:'+fs+'px">'+(ks.en||k.en)+'</span>':'');
+      } else { el.textContent=ks.char||baseChar; }
+      el.style.cssText=`left:${left+(ks.x||0)}px;top:${top}px;width:${ks.w||w}px;height:${kh}px;
+        background:${ks.bg||state.keyBg};color:${ks.text||state.keyText};border-radius:${state.radius}px;
+        font-size:${(k.length>1&&k.length<=4)?Math.max(state.font-4,10):state.font}px;`;
+      const kbImg=ks.imgN||state.keyImgN;
+      if(kbImg){ el.style.backgroundImage='url('+kbImg+')'; el.style.backgroundColor=ks.imgN?(ks.bg||'transparent'):'transparent'; }
+      kb.appendChild(el); attachKey(el);
+      left+=w+gap;
+    });
+    top+=kh+gap;
+  });
+  kb.style.height=top+'px';
+  syncGlobalUI(); applyScreenFont(); fitScreen();
+  $('st2').textContent='布局：'+LAYOUTS[state.layout].name;
+}
+
+// ================== 按键交互 ==================
+function attachKey(el){
+  el.addEventListener('pointerdown',ev=>{
+    ev.preventDefault();
+    el.classList.add('pressed'); playSound();
+    const ks=state.keys[el.dataset.id]||{}; const pressImg=ks.imgP||state.keyImgP; if(el.dataset.id!=='panel' && pressImg){ el.style.backgroundImage='url('+pressImg+')'; }
+    const up=()=>{ el.classList.remove('pressed');
+      const ksu=state.keys[el.dataset.id]||{}; const nImg=ksu.imgN||state.keyImgN;
+      if(el.dataset.id!=='panel' && nImg){ el.style.backgroundImage='url('+nImg+')'; }
+      else if(el.dataset.id!=='panel' && !nImg){ el.style.backgroundImage='none'; }
+      window.removeEventListener('pointerup',up); window.removeEventListener('pointercancel',up); };
+    window.addEventListener('pointerup',up); window.addEventListener('pointercancel',up);
+    if(ev.button===2) return;
+    const startX=ev.clientX, origX=parseFloat(el.style.left);
+    let moved=false;
+    const mv=e=>{ const dx=e.clientX-startX; if(Math.abs(dx)>5) moved=true; if(moved) el.style.left=(origX+dx)+'px'; };
+    const fin=()=>{ window.removeEventListener('pointermove',mv); window.removeEventListener('pointerup',fin);
+      if(moved&&el.dataset.id!=='panel'){
+        const id=el.dataset.id, ri=+id.split('-')[0];
+        const sibs=[...kb.querySelectorAll('.key')].filter(k=>+((k.dataset.id||'0').split('-')[0])===ri);
+        const min=Math.min(...sibs.map(k=>parseFloat(k.style.left))), max=Math.max(...sibs.map(k=>parseFloat(k.style.left)));
+        if(parseFloat(el.style.left)<min-8||parseFloat(el.style.left)>max+8){ buildKeys(); return; }
+        state.keys[id].x=parseFloat(el.style.left)-origX; setSt('已调整按键位置（偏移 '+(state.keys[id].x|0)+'px）');
+      } else if(!moved){ selectKey(el.dataset.id); }
+    };
+    window.addEventListener('pointermove',mv); window.addEventListener('pointerup',fin);
+  });
+  el.addEventListener('contextmenu',ev=>{ ev.preventDefault(); selectKey(el.dataset.id); });
+}
+kb.addEventListener('pointerdown',e=>{ if(e.target===kb){ selected=null; [...kb.children].forEach(k=>k.classList.remove('selected')); $('keyprop').classList.remove('on'); }});
+
+// ================== 选中编辑 ==================
+function selectKey(id){
+  selected=id; [...kb.children].forEach(k=>k.classList.toggle('selected',k.dataset.id===id));
+  const ks=state.keys[id]||{};
+  $('keyprop').classList.add('on');
+  const _el=[...kb.children].find(c=>c.dataset.id===id);
+  const _isNK=_el&&_el.classList.contains('numkey');
+  const _def=_isNK?{n:(_el.querySelector('.k-num')||{}).textContent,en:((_el.querySelector('.k-en')||{}).textContent||'')}:null;
+  $('kNumRow').style.display=_isNK?'flex':'none';
+  $('kEnRow').style.display=_isNK?'flex':'none';
+  $('kChar').value=(!_isNK&&ks.char)||'';
+  $('kNum').value=_isNK?(ks.num||_def.n):'';
+  $('kEn').value=_isNK?(ks.en||_def.en||''):'';
+  $('kBg').value=ks.bg||state.keyBg;
+  $('kPress').value=ks.press||state.pressBg; $('kText').value=ks.text||state.keyText; $('kW').value=ks.w||'';
+  setSt('已选中按键：'+((_isNK?(ks.num||_def.n)+(ks.en||_def.en||''):(ks.char||'面板'))||'面板'));
+}
+['kChar','kBg','kPress','kText','kW','kNum','kEn'].forEach(pid=>{
+  $(pid).addEventListener('input',e=>{
+    if(!selected) return;
+    const ks=state.keys[selected];
+    if(pid==='kChar') ks.char=e.target.value;
+    if(pid==='kNum') ks.num=e.target.value;
+    if(pid==='kEn') ks.en=e.target.value;
+    if(pid==='kBg') ks.bg=e.target.value;
+    if(pid==='kPress') ks.press=e.target.value;
+    if(pid==='kText') ks.text=e.target.value;
+    if(pid==='kW') ks.w=+e.target.value||undefined;
+    buildKeys(); if(selected) selectKey(selected);
+  });
+});
+function clearKeyStyle(){ if(selected){ ['bg','press','text','w','x','imgN','imgP','char','num','en'].forEach(p=>delete state.keys[selected][p]); buildKeys(); selectKey(selected); } }
+
+// ================== 全局设置 ==================
+function bindG(id,prop,num){ $(id).addEventListener('input',e=>{ state[prop]=num?+e.target.value:e.target.value; if(prop==='kbBg'&&!state.bgImg) applyBackground(); buildKeys(); }); }
+function syncGlobalUI(){ ['kbBg:gBg','pressBg:gPress','keyBg:gKeyBg','keyText:gKeyText','radius:gRadius','font:gFont','keyH:gKeyH','gap:gGap','scale:gScale','candFont:gCandFont','skinName:gSkinName','author:gAuthor'].forEach(s=>{const[p,i]=s.split(':');$(i).value=state[p];}); $('gSound').checked=!!state.soundOn; $('gVol').value=state.soundVol; }
+bindG('gBg','kbBg');bindG('gPress','pressBg');bindG('gKeyBg','keyBg');bindG('gKeyText','keyText');
+bindG('gRadius','radius',1);bindG('gFont','font',1);bindG('gKeyH','keyH',1);bindG('gGap','gap',1);bindG('gScale','scale',1);
+bindG('gCandFont','candFont',1);
+bindG('gSkinName','skinName');bindG('gAuthor','author');
+$('gSound').addEventListener('change',e=>{ state.soundOn=e.target.checked; if(state.soundOn) playSound(); setSt(state.soundOn?'音效已开启':'音效已关闭'); });
+$('gVol').addEventListener('input',e=>{ state.soundVol=+e.target.value; });
+
+// 布局 chips
+const chipsEl=$('chips');
+Object.entries(LAYOUTS).forEach(([id,L])=>{
+  const c=document.createElement('button'); c.className='chip'+(id===state.layout?' on':''); c.textContent=L.name;
+  c.onclick=()=>{ pushHistory(); state.layout=id; state.keys={};
+    [...chipsEl.children].forEach(x=>x.classList.remove('on')); c.classList.add('on'); buildKeys(); };
+  chipsEl.appendChild(c);
+});
+
+// 快捷色板
+['#d8dce3','#1c1c1e','#fbe3ea','#e3efe3','#101f33','#3a3a3c','#ffffff','#2b2d36'].forEach(c=>{
+  const i=document.createElement('i'); i.style.background=c;
+  i.onclick=()=>{ state.kbBg=c; state.bgImg=''; buildKeys(); }; $('palette').appendChild(i);
+});
+
+const PRESETS={
+  classic:{kbBg:'#d8dce3',pressBg:'#c4c9d2',keyBg:'#ffffff',keyText:'#222222',radius:6,font:15},
+  dark:{kbBg:'#1c1c1e',pressBg:'#2c2c2e',keyBg:'#3a3a3c',keyText:'#f2f2f7',radius:8,font:15},
+  pink:{kbBg:'#fbe3ea',pressBg:'#f3c4d4',keyBg:'#ffffff',keyText:'#c2447a',radius:12,font:15},
+  green:{kbBg:'#e3efe3',pressBg:'#c8dcc8',keyBg:'#ffffff',keyText:'#2e7d32',radius:6,font:15},
+  ocean:{kbBg:'#101f33',pressBg:'#1c3a5c',keyBg:'#1e3a5c',keyText:'#cfe6ff',radius:10,font:15}
+};
+function applyPreset(k){ pushHistory(); Object.assign(state,PRESETS[k]); state.bgImg=''; state.keyImgN=''; state.keyImgP=''; buildKeys(); setSt('已应用预设'); closeSheet(); }
+function resetSkin(){ pushHistory(); Object.assign(state,{kbBg:'#d8dce3',pressBg:'#c4c9d2',keyBg:'#ffffff',keyText:'#222222',radius:6,font:15,keyH:44,gap:6,scale:0.94,keys:{},bgImg:'',keyImgN:'',keyImgP:'',soundName:'内置咔哒音',soundExt:'builtin',soundData:''}); soundBuf=null; $('soundName').textContent=state.soundName; if(petalOn){togglePetal(false);} if(breatheOn){toggleBreathe();} petalCfg.enabled=false; petalCfg.breathe=false; if($('fxPetalOn'))$('fxPetalOn').checked=false; buildKeys(); setSt('已重置'); }
+function pushHistory(){ historyStack.push(JSON.stringify(state)); if(historyStack.length>20) historyStack.shift(); }
+
+// 抽屉
+function openSheet(){ $('sheet').classList.add('on'); $('mask').classList.add('on'); }
+function closeSheet(){ $('sheet').classList.remove('on'); $('mask').classList.remove('on'); }
+
+// ================== 导出 ==================
+function dl(data,name,type){ const b=data instanceof Blob?data:new Blob([data],{type:type||'application/octet-stream'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),3000); }
+function shade(hex,p){ if(!hex||!hex.startsWith('#')||hex.length<7) return '#888';
+  const n=parseInt(hex.slice(1,7),16); const f=v=>Math.max(0,Math.min(255,v+Math.round(255*p/100)));
+  return '#'+((f(n>>16&255)<<16)|(f(n>>8&255)<<8)|f(n&255)).toString(16).padStart(6,'0'); }
+function roundRect(x,px,py,w,h,r){ x.beginPath(); x.moveTo(px+r,py); x.arcTo(px+w,py,px+w,py+h,r); x.arcTo(px+w,py+h,px,py+h,r); x.arcTo(px,py+h,px,py,r); x.arcTo(px,py,px+w,py,r); x.closePath(); }
+function dataToB64(d){ return d ? d.split(',')[1] : ''; }
+
+function exportCover(){
+  const c=document.createElement('canvas'); const sc=2;
+  c.width=KW*sc; c.height=(parseFloat(kb.style.height)+34)*sc;
+  const x=c.getContext('2d'); x.scale(sc,sc);
+  x.fillStyle='#f5f5f5'; x.fillRect(0,0,KW,34);
+  x.fillStyle='#333'; x.font=state.candFont+'px '+currentFontStack(); x.fillText('百度输入法  皮肤预览',10,22);
+  const kbH=parseFloat(kb.style.height);
+  x.fillStyle=state.kbBg; x.fillRect(0,34,KW,kbH);
+  const paintBg=(url,cy,ch)=>{ if(!url) return; const im=new Image(); im.src=url;
+    try{ if(im.complete&&im.naturalWidth){ x.save(); x.beginPath(); x.rect(0,cy,KW,ch); x.clip(); x.drawImage(im,0,cy,KW,ch); x.restore(); } }catch(e){} };
+  paintBg(state.bgImg,34,kbH);
+  const drawSeq=[...kb.children];
+  const renderKeys=()=>{
+    drawSeq.forEach(el=>{
+      const px=parseFloat(el.style.left),py=parseFloat(el.style.top)+34;
+      const w=parseFloat(el.style.width),h=parseFloat(el.style.height);
+      const ku=state.keys[el.dataset.id]||{}; const useUrl=ku.imgN||state.keyImgN;
+      const useImg=ku.imgN?(imgCache[ku.imgN]||null):knImg;
+      if(useUrl && el.dataset.id!=='panel' && useImg){ x.save(); roundRect(x,px,py,w,h,state.radius); x.clip(); x.drawImage(useImg,px,py,w,h); x.restore(); }
+      else{ x.fillStyle=el.style.background||el.style.backgroundColor; roundRect(x,px,py,w,h,state.radius); x.fill(); }
+      x.fillStyle=el.dataset.id==='panel'?'#999':el.style.color;
+      x.font=(el.classList.contains('special')?Math.max(state.font-4,10):state.font)+'px '+currentFontStack();
+      x.textAlign='center'; x.textBaseline='middle';
+      if(el.classList.contains('numkey')){
+        const _ku=state.keys[el.dataset.id]||{};
+        const _n=_ku.num!==undefined?_ku.num:(_el.querySelector('.k-num')?el.querySelector('.k-num').textContent:'');
+        const _e=_ku.en!==undefined?_ku.en:(el.querySelector('.k-en')?el.querySelector('.k-en').textContent:'');
+        x.textBaseline='alphabetic';
+        x.font=Math.max(state.font-6,8)+'px '+currentFontStack(); x.fillText(_n,px+w/2,py+h/2-2);
+        x.font=Math.max(state.font-4,10)+'px '+currentFontStack(); x.fillText(_e,px+w/2,py+h/2+12);
+      }else{
+        const label=el.dataset.id==='panel'?el.textContent:((state.keys[el.dataset.id]?((state.keys[el.dataset.id].num||'')+(state.keys[el.dataset.id].en||'')):'')||el.textContent);
+        x.fillText(label,px+w/2,py+h/2);
+      }
+    });
+    paintPetals(x,c.width,c.height);
+    c.toBlob(b=>{ dl(b,'skin_cover.png'); setSt('已导出预览图'); closeSheet(); });
+  };
+  let knImg=null; const imgCache={};
+  const selUrls=[...kb.children].map(e=>{const s=state.keys[e.dataset.id];return s&&s.imgN;}).filter(Boolean);
+  const uniq=[...new Set(selUrls)];
+  let pending=uniq.length+(state.keyImgN?1:0);
+  const done=()=>{ if(--pending<=0) renderKeys(); };
+  if(state.keyImgN){ knImg=new Image(); knImg.onload=done; knImg.onerror=done; knImg.src=state.keyImgN; }
+  uniq.forEach(u=>{ const im=new Image(); im.onload=()=>{ imgCache[u]=im; done(); }; im.onerror=done; im.src=u; });
+  if(pending<=0) renderKeys();
+}
+
+async function exportKeys(){
+  const zip=new JSZip(), dir=zip.folder('res').folder('keys'); let n=0;
+  for(const el of kb.querySelectorAll('.key')){
+    if(el.dataset.id==='panel') continue;
+    const id=el.dataset.id, ks=state.keys[id]||{};
+    const w=Math.ceil(parseFloat(el.style.width)), h=Math.ceil(parseFloat(el.style.height));
+    for(const [suffix,bg] of [['',ks.bg||state.keyBg],['_pressed',ks.press||state.pressBg]]){
+      const c=document.createElement('canvas'); c.width=w*2; c.height=h*2;
+      const x=c.getContext('2d'); x.scale(2,2);
+      x.fillStyle=bg; roundRect(x,0,0,w,h,state.radius); x.fill();
+      dir.file('key_'+id+suffix+'.png', c.toDataURL('image/png').split(',')[1]); n++;
+    }
+    if(ks.imgN){ dir.file('key_'+id+'_custom.png', dataToB64(ks.imgN)); if(ks.imgP) dir.file('key_'+id+'_custom_pressed.png', dataToB64(ks.imgP)); n++; }
+  }
+  if(state.keyImgN) zip.file('res/keys/custom_normal.png', dataToB64(state.keyImgN));
+  if(state.keyImgP) zip.file('res/keys/custom_pressed.png', dataToB64(state.keyImgP));
+  zip.file('keys.json', JSON.stringify({layout:state.layout,keys:state.keys,style:{radius:state.radius}},null,2));
+  dl(await zip.generateAsync({type:'blob'}), 'baidu_keys.zip'); setSt('已导出 '+n+' 张按键图片'); closeSheet();
+}
+
+async function exportSkin(){
+  const cfg={meta:{name:curName(),engine:'baidu-ime',version:'2.0',date:new Date().toISOString().slice(0,10),sound:state.soundName},style:{...state,soundData:state.soundData||''},effect:getPetalConfig()};
+  const zip=new JSZip();
+  zip.file('skin.json',JSON.stringify(cfg,null,2));
+  zip.file('description.xml',
+`<Theme name="${curName()}" version="2.0" engine="baidu.ime">
+  <Keyboard bg="${state.kbBg}" key_bg="${state.keyBg}" key_text="${state.keyText}" key_pressed="${state.pressBg}" radius="${state.radius}" font="${state.fontFamily||''}"/>
+  <Sound name="${state.soundName}" enabled="${state.soundOn?1:0}" volume="${state.soundVol}"/>
+</Theme>`);
+  const res=zip.folder('res');
+  for(const [name,color] of [['key_bg',state.keyBg],['key_bg_pressed',state.pressBg],['kb_bg',state.kbBg]]){
+    const c=document.createElement('canvas'); c.width=16;c.height=16; const x=c.getContext('2d'); x.fillStyle=color; x.fillRect(0,0,16,16);
+    res.file(name+'.png', c.toDataURL('image/png').split(',')[1]);
+  }
+  if(state.bgImg) res.file('keyboard_bg.png', dataToB64(state.bgImg));
+  if(state.keyImgN) res.file('keys/key_normal.png', dataToB64(state.keyImgN));
+  if(state.keyImgP) res.file('keys/key_pressed.png', dataToB64(state.keyImgP));
+  Object.entries(state.keys).forEach(([kid,ks])=>{ if(ks&&ks.imgN) res.file('keys/key_'+kid+'_custom.png', dataToB64(ks.imgN)); if(ks&&ks.imgP) res.file('keys/key_'+kid+'_custom_pressed.png', dataToB64(ks.imgP)); });
+  if(state.soundData) res.file('sound.'+(state.soundExt||'mp3'), dataToB64(state.soundData));
+  dl(await zip.generateAsync({type:'blob'}),'baidu_ime_skin.zip'); setSt('已导出皮肤包'); closeSheet();
+}
+function exportConfig(){ dl(JSON.stringify({meta:{name:curName(),engine:'baidu-ime',version:'2.0'},style:state,effect:getPetalConfig()},null,2),'skin.json','application/json'); setSt('已保存配置'); }
+
+// ================== 导入底包 ==================
+async function importSkin(input){
+  const f=input.files[0]; if(!f) return; input.value='';
+  try{
+    pushHistory();
+    let imgCount=0; let zip=null, s=null;
+    if(/\.(zip|bbs|bds|bdi|bda)$/i.test(f.name)){
+      zip=await JSZip.loadAsync(f);
+      // 1) 配置：优先 skin.json，其次 description.xml
+      if(zip.file('skin.json')){ const s=JSON.parse(await zip.file('skin.json').async('string')); Object.assign(state,s.style||s); zip._effect=s.effect||null; if(s.style&&s.style.soundData) await restoreSound(s.style.soundData,s.style.soundExt); }
+      else{
+        const xmlf=zip.file(/description\.xml$/i)[0]||zip.file(/\.xml$/i)[0];
+        if(xmlf) applyXml(await xmlf.async('string'));
+      }
+      // 2) 图片资源：扫描 res 下 png/jpg
+      const files=Object.keys(zip.files);
+      const pick=(re)=>files.filter(n=>re.test(n)&&/\.(png|jpe?g|webp)$/i.test(n));
+      const bgf=pick(/(kb_?bg|keyboard.*bg|background|bg)/i)[0];
+      const pressf=pick(/(pressed|press|down)/i).filter(n=>/bg/i.test(n))[0];
+      const kn=pick(/(key.*normal|key_bg(?!_pressed)|normal|_n\b)/i)[0]||pick(/keys?\/[^/]*normal/i)[0];
+      const kp=pick(/(key.*press|key_bg_pressed|press(?!ed$))/i)[0]||pick(/keys?\/[^/]*press/i)[0];
+      if(bgf){ state.bgImg='data:image/png;base64,'+await zip.file(bgf).async('base64'); imgCount++; }
+      if(pressf){ state.pressBgImg='data:image/png;base64,'+await zip.file(pressf).async('base64'); }
+      if(kn){ state.keyImgN='data:image/png;base64,'+await zip.file(kn).async('base64'); imgCount++; }
+      if(kp){ state.keyImgP='data:image/png;base64,'+await zip.file(kp).async('base64'); }
+      else if(state.keyImgN){ const img=new Image(); await new Promise(r=>{img.onload=r;img.src=state.keyImgN;}); state.keyImgP=await shadeFromUrl(state.keyImgN); }
+      imgCount += await parseOfficial(zip, files);
+      // 3) 底包内字体文件
+      const fontFiles=files.filter(n=>/\.(ttf|otf|woff2?|ttc)$/i.test(n));
+      for(const fn of fontFiles){ try{ const buf=await zip.file(fn).async('arraybuffer');
+        const base=(fn.split('/').pop()||fn).replace(/\.[^.]+$/,''); const fam=base.replace(/[",\\]/g,'').replace(/\s+/g,'-');
+        const ff=new FontFace(fam,buf); await ff.load(); document.fonts.add(ff); loadedFonts.push({family:fam,label:base}); imgCount++; }catch(e){} }
+      // 4) 底包内音效
+      const sf=files.filter(n=>/\.(mp3|wav|ogg|m4a|aac)$/i.test(n))[0];
+      if(sf){ const b64=await zip.file(sf).async('base64'); const ext=(sf.split('.').pop()||'mp3').toLowerCase();
+        await restoreSound('data:audio/'+ext+';base64,'+b64, ext); state.soundName=(sf.split('/').pop()||sf).replace(/\.[^.]+$/,''); }
+      if(state.soundName) $('soundName').textContent=state.soundName;
+    } else if(f.name.endsWith('.json')){ s=JSON.parse(await f.text()); Object.assign(state,s.style||s); if((s.style||s).soundData) await restoreSound((s.style||s).soundData,(s.style||s).soundExt); }
+    else if(f.name.endsWith('.xml')){ applyXml(await f.text()); }
+    refreshFontSel();
+    if(state.fontFamily && !loadedFonts.some(x=>x.family===state.fontFamily)){ setSt('导入成功，但皮肤要求的字体「'+state.fontFamily+'」未包含，请补传该字体文件以还原显示'); state.fontFamily=''; $('fontSel').value=''; }
+    applyBackground(); applyScreenFont(); buildKeys();
+    if(zip&&zip._effect){ Object.assign(petalCfg,zip._effect); applyFxFromState(); }
+    else if(s&&s.effect){ Object.assign(petalCfg,s.effect); applyFxFromState(); }
+    if($('st').textContent.indexOf('未包含')<0) setSt('导入成功：'+f.name+(imgCount?('，含 '+imgCount+' 项素材资源'):''));
+  }catch(err){ setSt('导入失败：'+err); }
+}
+function shadeFromUrl(url){
+  return new Promise(res=>{ const img=new Image(); img.onload=()=>{ const c=document.createElement('canvas'); c.width=img.width;c.height=img.height;
+    const x=c.getContext('2d'); x.drawImage(img,0,0); x.fillStyle='rgba(0,0,0,0.25)'; x.fillRect(0,0,c.width,c.height); res(c.toDataURL('image/png')); };
+    img.onerror=()=>res(''); img.src=url; });
+}
+async function restoreSound(dataUrl,ext){
+  if(!dataUrl) return;
+  state.soundData=dataUrl; state.soundExt=ext||'mp3';
+  ensureCtx(); if(!actx) return;
+  try{ const resp=await fetch(dataUrl); const buf=await resp.arrayBuffer(); soundBuf=await actx.decodeAudioData(buf); }catch(e){}
+}
+function applyXml(text){
+  const kb2=text.match(/<Keyboard([^>]*)\/?>/); if(kb2){
+    const a=kb2[1], get=k=>{ const mm=a.match(new RegExp(k+'="([^"]*)"')); return mm?mm[1]:null; };
+    if(get('bg')) state.kbBg=get('bg');
+    if(get('key_bg')) state.keyBg=get('key_bg');
+    if(get('key_text')) state.keyText=get('key_text');
+    if(get('key_pressed')) state.pressBg=get('key_pressed');
+    if(get('radius')) state.radius=+get('radius');
+    if(get('font')) state.fontFamily=get('font');
+  }
+  const snd=text.match(/<Sound([^>]*)\/?>/); if(snd){ const a=snd[1], g2=k=>{ const mm=a.match(new RegExp(k+'="([^"]*)"')); return mm?mm[1]:null; };
+    if(g2('name')) { state.soundName=g2('name'); $('soundName').textContent=state.soundName; }
+    if(g2('enabled')!=null) state.soundOn=g2('enabled')==='1';
+    if(g2('volume')!=null) state.soundVol=+g2('volume');
+  }
+}
+
+// ================== 动态效果：飘落花瓣 ==================
+const petalCfg = { count:24, speed:1, size:10, wind:0.6, color:'#ffb7c5' };
+let petalCanvas=null, petalCtx=null, petals=[], petalAnim=null, petalOn=false, breatheOn=false;
+
+function petalColorToRgb(hex){ const n=parseInt((hex||'#ffb7c5').slice(1,7),16); return {r:(n>>16)&255,g:(n>>8)&255,b:n&255}; }
+function petalArea(){ return { w: kb.offsetWidth||KW, h: parseFloat(kb.style.height)||220 }; }
+function createPetal(randomY){
+  const a=petalArea();
+  return { x:Math.random()*a.w, y: randomY?Math.random()*a.h:-20-Math.random()*40,
+    size: petalCfg.size*(0.6+Math.random()*0.8), speedY:(0.4+Math.random()*0.8)*petalCfg.speed,
+    speedX:(Math.random()-0.5)*0.5, rotation:Math.random()*Math.PI*2, rotSpeed:(Math.random()-0.5)*0.05,
+    swing:Math.random()*Math.PI*2, swingSpeed:0.01+Math.random()*0.02, opacity:0.55+Math.random()*0.45 };
+}
+function resetPetals(){ petals=[]; for(let i=0;i<petalCfg.count;i++) petals.push(createPetal(true)); }
+function drawPetal(p){
+  const {r,g,b}=petalColorToRgb(petalCfg.color); const s=p.size;
+  petalCtx.save(); petalCtx.translate(p.x,p.y); petalCtx.rotate(p.rotation); petalCtx.globalAlpha=p.opacity;
+  petalCtx.fillStyle='rgb('+r+','+g+','+b+')';
+  petalCtx.beginPath(); petalCtx.moveTo(0,-s);
+  petalCtx.bezierCurveTo(s,-s*0.6,s*0.8,s*0.5,0,s);
+  petalCtx.bezierCurveTo(-s*0.8,s*0.5,-s,-s*0.6,0,-s); petalCtx.fill();
+  petalCtx.strokeStyle='rgba(255,255,255,0.35)'; petalCtx.lineWidth=0.6;
+  petalCtx.beginPath(); petalCtx.moveTo(0,-s*0.7); petalCtx.lineTo(0,s*0.7); petalCtx.stroke();
+  petalCtx.restore();
+}
+function petalFrame(){
+  const a=petalArea();
+  if(petalCanvas.width!==Math.round(a.w)){ petalCanvas.width=Math.round(a.w); }
+  if(petalCanvas.height!==Math.round(a.h)){ petalCanvas.height=Math.round(a.h); }
+  petalCtx.clearRect(0,0,a.w,a.h);
+  for(const p of petals){
+    p.swing+=p.swingSpeed; p.x+=p.speedX+Math.sin(p.swing)*petalCfg.wind; p.y+=p.speedY; p.rotation+=p.rotSpeed;
+    if(p.y>a.h+30||p.x<-30||p.x>a.w+30) Object.assign(p,createPetal(false));
+    drawPetal(p);
+  }
+  if(petalOn) petalAnim=requestAnimationFrame(petalFrame);
+}
+function startPetals(){
+  if(petalOn) return; petalOn=true;
+  if(!petalCanvas){ petalCanvas=document.createElement('canvas'); petalCanvas.id='petalCanvas'; kb.appendChild(petalCanvas); petalCtx=petalCanvas.getContext('2d'); }
+  else{ kb.appendChild(petalCanvas); }
+  resetPetals(); petalFrame();
+}
+function stopPetals(){ petalOn=false; if(petalAnim) cancelAnimationFrame(petalAnim); if(petalCtx){ const a=petalArea(); petalCtx.clearRect(0,0,a.w,a.h); } }
+function togglePetal(checked){ if(checked) startPetals(); else stopPetals(); }
+function toggleBreathe(){
+  breatheOn=!breatheOn;
+  [...kb.querySelectorAll('.key')].forEach(k=>k.classList.toggle('fx-breathe',breatheOn));
+  const btn=$('fxBreatheBtn'); if(btn) btn.textContent='按键呼吸光效：'+(breatheOn?'开':'关');
+  setSt(breatheOn?'已开启按键呼吸光效':'已关闭按键呼吸光效');
+}
+function bindFx(){
+  const bind=(id,prop,fmt,after)=>{ const el=$(id); if(!el) return; el.addEventListener('input',e=>{ petalCfg[prop]=prop==='color'?e.target.value:+e.target.value; const lab=$(id+'Val'); if(lab&&fmt) lab.textContent=fmt(petalCfg[prop]); if(after) after(); }); };
+  bind('fxPetalCount','count',v=>v,()=>{ if(petalOn) resetPetals(); });
+  bind('fxPetalSpeed','speed',v=>(+v).toFixed(1)+'×');
+  bind('fxPetalSize','size',v=>v+'px',()=>{ if(petalOn) resetPetals(); });
+  bind('fxPetalWind','wind',v=>(+v).toFixed(1));
+  bind('fxPetalColor','color',v=>v);
+  const on=$('fxPetalOn'); if(on) on.addEventListener('change',e=>{ togglePetal(e.target.checked); setSt(e.target.checked?'飘落花瓣已开启':'飘落花瓣已关闭'); });
+}
+function applyFxFromState(){
+  if($('fxPetalOn')) $('fxPetalOn').checked=!!petalCfg.enabled;
+  if(petalCfg.enabled){ togglePetal(true); }
+  if(petalCfg.breathe && !breatheOn){ toggleBreathe(); }
+  syncFxUI();
+}
+function syncFxUI(){
+  const m={fxPetalCount:['count',v=>v],fxPetalSpeed:['speed',v=>(+v).toFixed(1)+'×'],fxPetalSize:['size',v=>v+'px'],fxPetalWind:['wind',v=>(+v).toFixed(1)],fxPetalColor:['color',v=>v]};
+  Object.entries(m).forEach(([id,[p,f]])=>{ const el=$(id); if(el){ el.value=p==='color'?petalCfg.color:petalCfg[p]; const lab=$(id+'Val'); if(lab) lab.textContent=f(petalCfg[p]); } });
+}
+function getPetalConfig(){ return { enabled:petalOn, ...petalCfg, breathe:breatheOn }; }
+function initPetal(){ bindFx(); syncFxUI(); }
+// 绘制花瓣到导出用 canvas
+function paintPetals(ctx,w,h){
+  if(!petalOn) return; const {r,g,b}=petalColorToRgb(petalCfg.color);
+  ctx.save();
+  for(let i=0;i<Math.min(petalCfg.count,60);i++){ const x=Math.random()*w, y=Math.random()*h, s=petalCfg.size*(0.6+Math.random()*0.8), rot=Math.random()*Math.PI*2;
+    ctx.translate(x,y); ctx.rotate(rot); ctx.globalAlpha=0.55+Math.random()*0.4; ctx.fillStyle='rgb('+r+','+g+','+b+')';
+    ctx.beginPath(); ctx.moveTo(0,-s); ctx.bezierCurveTo(s,-s*0.6,s*0.8,s*0.5,0,s); ctx.bezierCurveTo(-s*0.8,s*0.5,-s,-s*0.6,0,-s); ctx.fill(); ctx.setTransform(ctx.getTransform()); }
+  ctx.restore();
+}
+
+
+// ================== 官方结构：bds / bdi / bda ==================
+const PORT_W=480, PORT_H=312, CAND_H=60, LAND_W=640, LAND_H=240;
+function curName(){ return (state.skinName||'我的自定义皮肤').replace(/[<>&"']/g,'').trim() || '我的自定义皮肤'; }
+function curAuthor(){ return (state.author||'SkinEditor').replace(/[<>&"']/g,'').trim() || 'SkinEditor'; }
+function today(){ return new Date().toISOString().slice(0,10); }
+function keyGeom(baseW){
+  const sc = baseW / KW; const out=[];
+  [...kb.querySelectorAll('.key')].forEach(el=>{
+    if(el.dataset.id==='panel') return;
+    const id=el.dataset.id, ks=state.keys[id]||{};
+    out.push({ id, label:(ks.char||el.textContent||'').trim(),
+      x:Math.round(parseFloat(el.style.left)*sc),
+      y:Math.round(parseFloat(el.style.top)*sc),
+      w:Math.max(8,Math.round(parseFloat(el.style.width)*sc)),
+      h:Math.max(8,Math.round(parseFloat(el.style.height)*sc)) });
+  });
+  return out;
+}
+function canvasPNG(w,h,draw){
+  const c=document.createElement('canvas'); c.width=w; c.height=h;
+  const x=c.getContext('2d'); draw(x,w,h); return c.toDataURL('image/png').split(',')[1];
+}
+function makePanelBack(w,h,shadePct){
+  return canvasPNG(w,h,(x,W,H)=>{
+    x.fillStyle=shade(state.kbBg,0); x.fillRect(0,0,W,H);
+    if(state.bgImg){
+      const im=new Image(); im.src=state.bgImg;
+      if(im.complete&&im.naturalWidth){ const r=Math.max(W/im.naturalWidth,H/im.naturalHeight);
+        const dw=im.naturalWidth*r, dh=im.naturalHeight*r;
+        x.save(); x.beginPath(); x.rect(0,0,W,H); x.clip(); x.drawImage(im,(W-dw)/2,(H-dh)/2,dw,dh); x.restore(); }
+    }
+    if(shadePct){ x.fillStyle='rgba(0,0,0,'+(Math.abs(shadePct)/260)+')'; x.fillRect(0,0,W,H); }
+  });
+}
+function makeCandBack(w,h){
+  return canvasPNG(w,h,(x,W,H)=>{
+    x.fillStyle=shade(state.kbBg,10); x.fillRect(0,0,W,H);
+    x.strokeStyle='rgba(0,0,0,.12)'; x.lineWidth=1; x.beginPath(); x.moveTo(0,H-0.5); x.lineTo(W,H-0.5); x.stroke();
+  });
+}
+function makeKeyTile(w,h,pressed){
+  const bg = pressed ? state.pressBg : state.keyBg;
+  const useImg = pressed ? state.keyImgP : state.keyImgN;
+  return canvasPNG(w,h,(x,W,H)=>{
+    if(useImg){ const im=new Image(); im.src=useImg;
+      if(im.complete&&im.naturalWidth){ x.save(); roundRect(x,0,0,W,H,Math.min(state.radius*2,W/3)); x.clip();
+        x.drawImage(im,0,0,W,H); if(pressed){ x.fillStyle='rgba(0,0,0,.22)'; x.fillRect(0,0,W,H); } x.restore(); return; } }
+    x.fillStyle=bg; roundRect(x,0,0,W,H,Math.min(state.radius*2,W/3)); x.fill();
+  });
+}
+function tilText(file,w,h){
+  return '[IMAGE]\nFILE='+file+'\nSOURCE_RECT=0,0,'+w+','+h+'\nSCALE_MODE=STRETCH\nSLICE_LEFT=0\nSLICE_TOP=0\nSLICE_RIGHT=0\nSLICE_BOTTOM=0\nALPHA=255\n';
+}
+function genIniText(){
+  const keys=keyGeom(PORT_W); const kw=Math.round(PORT_W/10);
+  let s='[SKIN]\nNAME='+curName()+'\nAUTHOR='+curAuthor()+'\nVERSION=1.0\nDATE='+today()+
+    '\nENGINE=baidu.ime\nFORMAT=bds\nLAYOUT='+LAYOUTS[state.layout].name+'\n'+
+    'DYNAMIC='+(petalOn||breatheOn?1:0)+'\n\n[KEYBOARD]\nwidth='+PORT_W+'\nheight='+PORT_H+
+    '\nkey_width='+kw+'\nkey_height='+Math.round(state.keyH*PORT_W/KW)+
+    '\nkey_gap='+Math.round(state.gap*PORT_W/KW)+'\ncorner_radius='+state.radius+
+    '\nfont_size='+state.font+'\nfont_family='+(state.fontFamily||'system')+'\npress_scale='+state.scale+'\n'+
+    'text_color='+state.keyText+'\nkey_bg='+state.keyBg+'\nkey_bg_pressed='+state.pressBg+'\npanel_bg='+state.kbBg+'\n\n'+
+    '[BACKGROUND]\npanel_back=back1.png\npanel_back_pressed=back1_p.png\ncandidate_back=back2.png\n'+
+    'key_normal=keys/key_normal.png\nkey_pressed=keys/key_pressed.png\n\n[CANDIDATE]\nwidth='+PORT_W+
+    '\nheight='+CAND_H+'\nfont_size='+state.candFont+'\ntext_color=#333333\nbg_color=#f5f5f5\n\n[EFFECT]\n'+
+    'petal='+(petalOn?1:0)+'\npetal_count='+petalCfg.count+'\npetal_speed='+petalCfg.speed+
+    '\npetal_size='+petalCfg.size+'\npetal_wind='+petalCfg.wind+'\npetal_color='+petalCfg.color+
+    '\nbreathe='+(breatheOn?1:0)+'\n\n[SOUND]\nenabled='+(state.soundOn?1:0)+'\nvolume='+state.soundVol+
+    '\nname='+state.soundName+'\nfile=sound.'+(state.soundExt||'mp3')+'\n\n[KEYS]\nkey_count='+keys.length+'\n';
+  keys.forEach((k,i)=>{ s+='key'+i+'='+k.label+','+k.x+','+k.y+','+k.w+','+k.h+'\n'; });
+  return s;
+}
+function genIniLandText(){
+  const keys=keyGeom(LAND_W);
+  let s='[SKIN]\nNAME='+curName()+'\nORIENT=landscape\n\n[KEYBOARD]\nwidth='+LAND_W+'\nheight='+LAND_H+
+    '\nkey_width='+Math.round(LAND_W/12)+'\nkey_height='+Math.round(LAND_H/4)+'\nkey_gap='+Math.round(state.gap*LAND_W/KW)+
+    '\ncorner_radius='+state.radius+'\nfont_size='+state.font+'\ntext_color='+state.keyText+'\nkey_bg='+state.keyBg+
+    '\nkey_bg_pressed='+state.pressBg+'\npanel_bg='+state.kbBg+'\n\n[KEYS]\nkey_count='+keys.length+'\n';
+  keys.forEach((k,i)=>{ s+='key'+i+'='+k.label+','+k.x+','+k.y+','+k.w+','+k.h+'\n'; });
+  return s;
+}
+function genCndText(){
+  return '[CANDIDATE]\nrect=0,0,'+PORT_W+','+CAND_H+'\nbg=back2.png\nfont_size='+state.candFont+
+    '\nfont_family='+(state.fontFamily||'system')+'\ntext_color=#333333\nselect_bg='+shade(state.kbBg,-6)+
+    '\nitem_gap='+Math.round(state.gap*2)+'\nscroll=1\n';
+}
+function genPopText(){
+  return '[POP]\nbg=pop.png\nscale='+(2-state.scale)+'\ntext_color='+state.keyText+'\nfont_size='+(state.font+6)+
+    '\nshadow=1\noffset_y=-'+Math.round(state.keyH/3)+'\n';
+}
+function cfgIniText(){
+  return '[KEYBOARD]\nkey_width='+Math.round(PORT_W/10)+'\nkey_height='+Math.round(state.keyH*PORT_W/KW)+
+    '\nkey_gap='+Math.round(state.gap*PORT_W/KW)+'\nmargin='+state.radius+'\n[key_bg]\nnormal='+state.keyBg+
+    '\npressed='+state.pressBg+'\n[text]\ncolor='+state.keyText+'\nsize='+state.font+'\n[candidate]\nheight='+CAND_H+
+    '\nfont_size='+state.candFont+'\n[effect]\ndynamic='+((petalOn||breatheOn)?1:0)+'\n';
+}
+function cssText(){
+  return 'BODY { background-color: '+state.kbBg+'; background-image: url(res/back1.png); }\n'+
+  'FORE_STYLE { font-family:"'+(state.fontFamily||'system')+'"; font-size:'+state.font+'px; color:'+state.keyText+'; }\n'+
+  'KEY { background-color:'+state.keyBg+'; border-radius:'+state.radius+'px; background-image:url(res/keys/key_normal.png); }\n'+
+  'KEY:pressed { background-color:'+state.pressBg+'; background-image:url(res/keys/key_pressed.png); transform:scale('+state.scale+'); }\n'+
+  'CANDIDATE { height:'+CAND_H+'px; background-image:url(res/back2.png); font-size:'+state.candFont+'px; color:#333333; }\n';
+}
+function infoText(platform){
+  return 'name='+curName()+'\nauthor='+curAuthor()+'\nversion=1.0\ndate='+today()+'\nplatform='+platform+'\n'+
+    'engine=baidu.ime\nresolution=port '+PORT_W+'x'+PORT_H+' + cand '+CAND_H+' / land '+LAND_W+'x'+LAND_H+'\n'+
+    'layouts='+Object.values(LAYOUTS).map(l=>l.name).join(',')+'\n'+
+    'dynamic='+((petalOn||breatheOn)?'yes':'no')+'\nsound='+(state.soundOn?state.soundName:'off')+'\n'+
+    'font='+(state.fontFamily||'system-default')+'\n'+
+    'note=由百度输入法皮肤编辑器 Pro 生成；如需改键位请编辑 port/gen.ini 的 [KEYS] 段。\n'+
+    'install=Android: 放入 baidu/ime/skins 后点击安装；iOS: 放入 /var/mobile/Library/Keyboard/BaiduInputMethod\n';
+}
+function fillSkinZip(zip, root){
+  const P = root ? root+'/' : '';
+  zip.file(P+'port/gen.ini', genIniText());
+  zip.file(P+'port/candidate.cnd', genCndText());
+  zip.file(P+'port/gen.pop', genPopText());
+  zip.file(P+'port/gen_land.ini', genIniLandText());
+  zip.file(P+'land/gen.ini', genIniLandText());
+  zip.file(P+'land/candidate.cnd', genCndText());
+  zip.file(P+'res/back1.png', makePanelBack(PORT_W,PORT_H,0));
+  zip.file(P+'res/back1.til', tilText('back1.png',PORT_W,PORT_H));
+  zip.file(P+'res/back1_p.png', makePanelBack(PORT_W,PORT_H,-12));
+  zip.file(P+'res/back1_p.til', tilText('back1_p.png',PORT_W,PORT_H));
+  zip.file(P+'res/back2.png', makeCandBack(PORT_W,CAND_H));
+  zip.file(P+'res/back2.til', tilText('back2.png',PORT_W,CAND_H));
+  const kd=zip.folder(P+'res/keys');
+  const avg=Math.round(PORT_W/10), kh=Math.round(state.keyH*PORT_W/KW);
+  kd.file('key_normal.png', makeKeyTile(avg*2,kh*2,false));
+  kd.file('key_normal.til', tilText('keys/key_normal.png',avg*2,kh*2));
+  kd.file('key_pressed.png', makeKeyTile(avg*2,kh*2,true));
+  kd.file('key_pressed.til', tilText('keys/key_pressed.png',avg*2,kh*2));
+  if(state.soundData) zip.file(P+'res/sound.'+(state.soundExt||'mp3'), dataToB64(state.soundData));
+  zip.file(P+'config.ini', cfgIniText());
+  zip.file(P+'default.css', cssText());
+  zip.file(P+'Info.txt', infoText(root==='skin'?'iOS (.bdi)':'Android (.bds)'));
+  Object.entries(state.keys).forEach(([kid,ks])=>{ if(ks&&ks.imgN) zip.file(P+'res/keys/key_'+kid+'_custom.png', dataToB64(ks.imgN)); });
+}
+async function exportBds(){
+  try{
+    const zip=new JSZip(); fillSkinZip(zip,'');
+    dl(await zip.generateAsync({type:'blob'}), curName()+'.bds');
+    setSt('已导出 .bds（Android：land/port/res/Info.txt）');
+  }catch(e){ setSt('导出 .bds 失败：'+e); }
+}
+async function exportBdi(){
+  try{
+    const zip=new JSZip(); fillSkinZip(zip,'skin');
+    dl(await zip.generateAsync({type:'blob'}), curName()+'.bdi');
+    setSt('已导出 .bdi（iOS：根目录必须为 skin/）');
+  }catch(e){ setSt('导出 .bdi 失败：'+e); }
+}
+function petalSprite(){
+  return canvasPNG(64,64,(x)=>{
+    const {r,g,b}=petalColorToRgb(petalCfg.color); x.translate(32,32);
+    x.fillStyle='rgb('+r+','+g+','+b+')'; x.beginPath(); x.moveTo(0,-26);
+    x.bezierCurveTo(26,-16,21,13,0,26); x.bezierCurveTo(-21,13,-26,-16,0,-26); x.fill();
+    x.strokeStyle='rgba(255,255,255,.4)'; x.lineWidth=1.5; x.beginPath(); x.moveTo(0,-18); x.lineTo(0,18); x.stroke();
+  });
+}
+async function exportBda(){
+  try{
+    const zip=new JSZip();
+    const anim={ type:'baidu-ime-dynamic', version:'1.0', name:curName(), date:today(),
+      effects:{ petal:{ enabled:petalOn, count:petalCfg.count, speed:petalCfg.speed, size:petalCfg.size, wind:petalCfg.wind, color:petalCfg.color }, breathe:breatheOn },
+      sound:{ enabled:state.soundOn, volume:state.soundVol, name:state.soundName, ext:state.soundExt||'mp3' },
+      theme:{ kbBg:state.kbBg, keyBg:state.keyBg, keyText:state.keyText, radius:state.radius, font:state.fontFamily||'system' },
+      keys:keyGeom(PORT_W) };
+    zip.file('animation.json', JSON.stringify(anim,null,2));
+    zip.file('res/effects/petal.png', petalSprite());
+    zip.file('res/effects/petal.til', tilText('effects/petal.png',64,64));
+    zip.file('res/effects/effect.ini','[EFFECT]\nname=petal_fall\nsprite=effects/petal.png\nframe_mode=attribute\ncount='+petalCfg.count+'\ngravity='+petalCfg.speed+'\nwind='+petalCfg.wind+'\nscale='+(petalCfg.size/10)+'\nloop=1\n');
+    if(state.soundData) zip.file('res/sound.'+(state.soundExt||'mp3'), dataToB64(state.soundData));
+    zip.file('Info.txt','name='+curName()+'\ntype=dynamic-layer\nplatform=Android+iOS\nbased_on='+curName()+'.bds\ndate='+today()+
+      '\nnote=.bda 为动态皮肤动画层，内含动效参数、音效与粒子精灵；与 .bds/.bdi 同目录放置即随皮肤加载。\n');
+    dl(await zip.generateAsync({type:'blob'}), curName()+'.bda');
+    setSt('已导出 .bda（动效层：animation.json + 粒子精灵 + 音效）');
+  }catch(e){ setSt('导出 .bda 失败：'+e); }
+}
+async function exportAll3(){
+  await exportBds(); await new Promise(r=>setTimeout(r,500));
+  await exportBdi(); await new Promise(r=>setTimeout(r,500));
+  await exportBda(); setSt('已导出 .bds / .bdi / .bda 三件套');
+}
+function buildSrc(){
+  const txt='# ===== port/gen.ini（竖屏主基准，回读以此段为准） =====\n'+genIniText()+
+    '\n# ===== res/back1.til =====\n'+tilText('back1.png',PORT_W,PORT_H)+
+    '\n# ===== res/back2.til =====\n'+tilText('back2.png',PORT_W,CAND_H)+
+    '\n# ===== res/keys/key_normal.til =====\n'+tilText('keys/key_normal.png',Math.round(PORT_W/10)*2,Math.round(state.keyH*PORT_W/KW)*2)+
+    '\n# ===== land/gen.ini =====\n'+genIniLandText()+
+    '\n# ===== port/candidate.cnd =====\n'+genCndText()+'\n# ===== port/gen.pop =====\n'+genPopText()+
+    '\n# ===== config.ini =====\n'+cfgIniText()+'\n# ===== default.css =====\n'+cssText()+'\n# ===== Info.txt =====\n'+infoText('Android (.bds)');
+  $('srcBox').value=txt; setSt('已生成工程源码，可直接编辑');
+}
+function iniSections(text){
+  const out={}; let cur='_top'; out[cur]={};
+  text.split(/\r?\n/).forEach(line=>{
+    const t=line.trim(); if(!t||t.startsWith('#')||t.startsWith(';')) return;
+    const s=t.match(/^\[(.+)\]$/); if(s){ cur=s[1].toLowerCase(); out[cur]=out[cur]||{}; return; }
+    const kv=t.match(/^([A-Za-z_][\w.]*)\s*=\s*(.*)$/);
+    if(kv){ const kk=kv[1].toLowerCase(); if(!(kk in out[cur])) out[cur][kk]=kv[2].trim(); }
+  });
+  return out;
+}
+function applySrc(){
+  const txt=$('srcBox').value||''; if(!txt.trim()){ setSt('源码框为空，先生成工程源码'); return; }
+  const sec=iniSections(txt); pushHistory();
+  const kbS=sec.keyboard||{}, sk=sec.skin||{}, cd=sec.candidate||{}, ef=sec.effect||{};
+  const hex=v=>/^#[0-9a-f]{6}$/i.test(v||'')?v:null;
+  if(hex(kbS.panel_bg)) state.kbBg=hex(kbS.panel_bg);
+  if(hex(kbS.key_bg)) state.keyBg=hex(kbS.key_bg);
+  if(hex(kbS.key_bg_pressed)) state.pressBg=hex(kbS.key_bg_pressed);
+  if(hex(kbS.text_color)) state.keyText=hex(kbS.text_color);
+  if(kbS.corner_radius&&+kbS.corner_radius>=0) state.radius=Math.max(0,Math.min(24,+kbS.corner_radius));
+  if(kbS.font_size) state.font=Math.max(10,Math.min(26,+kbS.font_size||15));
+  if(kbS.key_gap) state.gap=Math.max(2,Math.min(16,Math.round(+kbS.key_gap*KW/PORT_W)));
+  if(kbS.key_height) state.keyH=Math.max(30,Math.min(70,Math.round(+kbS.key_height*KW/PORT_W)));
+  if(kbS.font_family&&kbS.font_family!=='system') state.fontFamily=kbS.font_family;
+  if(cd.font_size) state.candFont=Math.max(10,Math.min(26,+cd.font_size||14));
+  if(ef.petal_count&&+ef.petal_count>0) petalCfg.count=Math.round(+ef.petal_count);
+  if(ef.petal_speed) petalCfg.speed=+ef.petal_speed;
+  if(ef.petal_size) petalCfg.size=+ef.petal_size;
+  if(ef.petal_wind!=null&&ef.petal_wind!=='') petalCfg.wind=+ef.petal_wind;
+  if(hex(ef.petal_color)) petalCfg.color=hex(ef.petal_color);
+  if(sk.name) state.skinName=sk.name;
+  if(sk.author) state.author=sk.author;
+  const cs=txt.match(/FORE_STYLE\s*\{[^}]*\}/); if(cs){ const c=cs[0].match(/color\s*:\s*(#[0-9a-f]{6})/i); if(c) state.keyText=c[1]; }
+  buildKeys(); syncFxUI(); setSt('已回读源码并应用到预览');
+}
+
+// ================== 官方包导入解析 ==================
+async function parseOfficial(zip, files){
+  let applied=0;
+  const hex=v=>/^#[0-9a-f]{6}$/i.test(v||'')?v:null;
+  const findIni=(re)=>files.filter(it=>re.test(it)&&/\.(ini|cnd|pop)$/i.test(it))[0];
+  const iniName=findIni(/port[\/\\]gen\.ini$/i)||findIni(/(^|[\/\\])gen\.ini$/i)||files.filter(it=>/\.ini$/i.test(it))[0];
+  if(iniName){
+    const sec=iniSections(await zip.file(iniName).async('string'));
+    const kbS=sec.keyboard||{}, sk=sec.skin||{}, cd=sec.candidate||{}, ef=sec.effect||{};
+    if(hex(kbS.panel_bg)) state.kbBg=hex(kbS.panel_bg);
+    if(hex(kbS.key_bg)) state.keyBg=hex(kbS.key_bg);
+    if(hex(kbS.key_bg_pressed)) state.pressBg=hex(kbS.key_bg_pressed);
+    if(hex(kbS.text_color)) state.keyText=hex(kbS.text_color);
+    if(kbS.corner_radius) state.radius=Math.max(0,Math.min(24,+kbS.corner_radius||0));
+    if(kbS.font_size) state.font=Math.max(10,Math.min(26,+kbS.font_size||15));
+    if(cd.font_size) state.candFont=Math.max(10,Math.min(26,+cd.font_size||14));
+    if(sk.name) state.skinName=sk.name;
+    if(sk.author) state.author=sk.author;
+    if(ef.petal!=null) petalCfg.enabled=ef.petal==='1';
+    if(ef.breathe!=null) petalCfg.breathe=ef.breathe==='1';
+    if(hex(ef.petal_color)) petalCfg.color=hex(ef.petal_color);
+    const map={petal_count:'count',petal_speed:'speed',petal_size:'size',petal_wind:'wind'};
+    Object.keys(map).forEach(k=>{ if(ef[k]) petalCfg[map[k]]=+ef[k]; });
+    if(kbS.font_family&&kbS.font_family!=='system') state.fontFamily=kbS.font_family;
+    applied++;
+  }
+  const info=files.filter(it=>/Info\.txt$/i.test(it))[0];
+  if(info){ const t=await zip.file(info).async('string');
+    const m=t.match(/^name\s*=\s*(.+)$/m); if(m) state.skinName=m[1].trim();
+    const a=t.match(/^author\s*=\s*(.+)$/m); if(a) state.author=a[1].trim(); }
+  const pickImg=(re)=>files.filter(it=>re.test(it)&&/\.(png|jpe?g|webp)$/i.test(it))[0];
+  const b1=pickImg(/res[\/\\]back1\.png$/i)||pickImg(/back1[^_]*\.png$/i);
+  if(b1){ state.bgImg='data:image/png;base64,'+await zip.file(b1).async('base64'); applied++; }
+  const kn=pickImg(/keys?[\/\\]key_normal\.png$/i)||pickImg(/custom_normal/i);
+  const kp=pickImg(/keys?[\/\\]key_pressed\.png$/i)||pickImg(/custom_pressed/i);
+  if(kn){ state.keyImgN='data:image/png;base64,'+await zip.file(kn).async('base64');
+          state.keyImgP=kp?'data:image/png;base64,'+await zip.file(kp).async('base64'):await shadeFromUrl(state.keyImgN); applied++; }
+  const aj=files.filter(it=>/animation\.json$/i.test(it))[0];
+  if(aj){ try{ const o=JSON.parse(await zip.file(aj).async('string'));
+    if(o.effects){ if(o.effects.petal) Object.assign(petalCfg,o.effects.petal); if(o.effects.breathe!=null) petalCfg.breathe=!!o.effects.breathe; }
+    if(o.sound){ if(o.sound.enabled!=null) state.soundOn=!!o.sound.enabled; if(o.sound.volume!=null) state.soundVol=+o.sound.volume; if(o.sound.name) state.soundName=o.sound.name; }
+    if(o.theme){ if(o.theme.kbBg) state.kbBg=o.theme.kbBg; if(o.theme.keyBg) state.keyBg=o.theme.keyBg;
+                 if(o.theme.keyText) state.keyText=o.theme.keyText; if(o.theme.radius!=null) state.radius=+o.theme.radius;
+                 if(o.theme.font&&o.theme.font!=='system') state.fontFamily=o.theme.font; }
+    applied++;
+  }catch(e){} }
+  const sf=files.filter(it=>/res[\/\\]sound\.(mp3|wav|ogg|m4a|aac)$/i.test(it))[0]||files.filter(it=>/\.(mp3|wav|ogg|m4a|aac)$/i.test(it))[0];
+  if(sf){ const ext=(sf.split('.').pop()||'mp3').toLowerCase();
+    await restoreSound('data:audio/'+ext+';base64,'+await zip.file(sf).async('base64'), ext);
+    state.soundName=(sf.split('/').pop()||sf).replace(/\.[^.]+$/,''); applied++; }
+  return applied;
+}
+
+// ================== 工具 ==================
+function $(id){ return document.getElementById(id); }
+function setSt(t){ $('st').textContent=t; }
+
+// ================== 编辑面板分页 ==================
+const SHEET_TABS=[['key','🎹 按键'],['style','🎨 外观'],['fx','✨ 动效'],['io','📦 导入导出'],['me','👤 我的']];
+let sheetTab='key';
+function buildSheetTabs(){
+  const box=$('sheetTabs'); if(!box) return;
+  box.innerHTML=SHEET_TABS.map(t=>'<button class="tab'+(t[0]===sheetTab?' on':'')+'" onclick="switchTab(\''+t[0]+'\')">'+t[1]+'</button>').join('');
+  SHEET_TABS.forEach(t=>{ const p=$('pane-'+t[0]); if(p) p.classList.toggle('on',t[0]===sheetTab); });
+}
+function switchTab(k){ sheetTab=k; buildSheetTabs(); if(k==='me') onMeTab(); }
+function openSheet(){ $('sheet').classList.add('on'); $('mask').classList.add('on'); buildSheetTabs(); if(sheetTab==='me') onMeTab(); }
+
+// ================== 实时预览 ==================
+let liveOn=false, liveTimer=null, petalTimer=null;
+function toggleLive(force){
+  liveOn = force===undefined ? !liveOn : !!force;
+  $('livebar').classList.toggle('on',liveOn);
+  $('liveBtn').textContent='👁 实时预览：'+(liveOn?'开':'关');
+  if(liveOn){
+    syncLiveFromState();
+    clearInterval(petalTimer);
+    petalTimer=setInterval(()=>{ if(!document.hidden&&petalCfg.enabled&&!petalOn) startPetals(); },800);
+    setSt('实时预览已开启：修改设置立即生效');
+  }else{ clearTimeout(liveTimer); clearInterval(petalTimer); stopPetals(); setSt('实时预览已关闭'); }
+}
+function liveRefresh(){ if(!liveOn) return; clearTimeout(liveTimer); liveTimer=setTimeout(()=>buildKeys(),120); }
+function syncLiveFromState(){
+  if(petalCfg.enabled) startPetals(); else stopPetals();
+  if(petalCfg.breathe && !breatheOn) toggleBreathe();
+}
+document.addEventListener('input',e=>{ const id=(e.target&&e.target.id)||'';
+  if(id==='gVol'){ const l=$('gVolVal'); if(l) l.textContent=Math.round((+e.target.value)*100)+'%'; }
+  if(liveOn && /^g[A-Z]/.test(id)) liveRefresh(); });
+document.addEventListener('change',e=>{ const id=(e.target&&e.target.id)||'';
+  if(liveOn && /^(g|fx)[A-Za-z]+/.test(id)){ if(id==='fxPetalOn'&&!e.target.checked&&petalOn) togglePetal(false); liveRefresh(); } });
+
+// ================== 我的（面板分栏） ==================
+const ME_KEY='ai_kb_me', UID_SEQ_KEY='ai_kb_uid_seq', TRIAL_MS=30*60*1000;
+let meInfo={name:'',uid:'',avatar:'',trialEnd:0};
+let trialTimer=null;
+function loadMe(){
+  try{ Object.assign(meInfo, JSON.parse(localStorage.getItem(ME_KEY)||'{}')); }catch(e){}
+  renderMe();
+}
+function saveMe(){ try{ localStorage.setItem(ME_KEY, JSON.stringify(meInfo)); }catch(e){} }
+// 按注册时间顺序递增：00000001、00000002……
+function nextUid(){
+  let n=0; try{ n=parseInt(localStorage.getItem(UID_SEQ_KEY)||'0',10)||0; }catch(e){}
+  n++; try{ localStorage.setItem(UID_SEQ_KEY,String(n)); }catch(e){}
+  return String(n).padStart(8,'0');
+}
+function fmtTime(ts){ const d=new Date(ts),p=x=>String(x).padStart(2,'0');
+  return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes())+':'+p(d.getSeconds()); }
+// 进入「我的」分栏即开始 30 分钟倒计时
+function startTrial(){
+  if(!meInfo.trialEnd){ meInfo.trialEnd=Date.now()+TRIAL_MS; saveMe(); }
+}
+function onMeTab(){
+  startTrial(); renderMe(); tickTrial();
+  clearInterval(trialTimer);
+  trialTimer=setInterval(()=>{ if(sheetTab==='me') tickTrial(); },1000);
+}
+function tickTrial(){
+  const left=Math.max(0,(meInfo.trialEnd||0)-Date.now());
+  const el=$('meTrial');
+  if(el){ el.textContent=fmtDur(left); el.classList.toggle('over',left<=0); }
+  if($('meExpire')) $('meExpire').textContent=meInfo.trialEnd?fmtTime(meInfo.trialEnd)+(left<=0?'（已到期）':''):'--';
+}
+// ================== 卡密池 / 签名校验 ==================
+const POOL_KEY='ai_kb_card_pool';
+const PAY_PLANS={D:{name:'天卡',price:0.99,days:1},M:{name:'月卡',price:25,days:30},Q:{name:'季卡',price:50,days:90},Y:{name:'年卡',price:188,days:365}};
+const ALPHABET='ABCDEFGHJKLMNPQRSTUVWXYZ23456789', DEFAULT_SECRET='AIKB2026';
+function fnv1a(t){let h=0x811c9dc5;for(let i=0;i<t.length;i++){h^=t.charCodeAt(i);h=Math.imul(h,0x01000193)>>>0}return h}
+function sign(plan,body,secret){const h=fnv1a(plan+body+secret);let r='';for(let i=0;i<4;i++)r+=ALPHABET[(h>>>(5*i))&31];return r}
+function parseCard(code,secret){const m=/^KB-([DMQY])-([A-Z2-9]{12})-([A-Z2-9]{4})$/.exec((code||'').trim().toUpperCase());
+  if(!m)return{ok:false,msg:'卡密格式不正确'};
+  if(sign(m[1],m[2],secret)!==m[3])return{ok:false,msg:'校验码不匹配：伪造卡密或密钥不一致'};
+  return{ok:true,plan:m[1],msg:PAY_PLANS[m[1]].name};}
+function loadPool(){try{const o=JSON.parse(localStorage.getItem(POOL_KEY)||'null');return o&&o.cards?o:{secret:DEFAULT_SECRET,cards:[]};}catch(e){return{secret:DEFAULT_SECRET,cards:[]}}}
+function savePool(p){try{localStorage.setItem(POOL_KEY,JSON.stringify(p))}catch(e){}}
+function poolSecret(p){return p.secret||DEFAULT_SECRET}
+function fmtDur(ms){const s=Math.max(0,Math.floor(ms/1000)),d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60),ss=s%60,p=x=>String(x).padStart(2,'0');return (d?d+'天 ':'')+p(h)+':'+p(m)+':'+p(ss)}
+function poolStat(){const p=loadPool(),u=p.cards.filter(c=>c.status==='unused').length;return{cards:p.cards.length,unused:u,byPlan:k=>p.cards.filter(c=>c.plan===k&&c.status==='unused').length}}
+function importPool(input){
+  const f=input.files&&input.files[0];input.value='';if(!f)return;
+  const r=new FileReader();
+  r.onload=()=>{try{const o=JSON.parse(r.result);const cs=Array.isArray(o)?o:o.cards;if(!cs||!cs.length)throw 0;
+    const p=loadPool();if(o.secret)p.secret=o.secret;
+    const seen=new Set(p.cards.map(c=>c.code));let n=0;
+    cs.forEach(c=>{if(c&&c.code&&!seen.has(c.code)){seen.add(c.code);p.cards.push(c);n++}});
+    savePool(p);refreshPayHint();setSt('已导入卡密池：新增 '+n+' 张，共 '+p.cards.length+' 张');
+  }catch(e){setSt('导入失败：请选用管理后台导出的「卡密池.json」')}};
+  r.readAsText(f);
+}
+function openMeImportHelp(){ setSt('离线：用「卡密管理后台.html」导出卡密池；联调：启动 pay_server.py 并在上方填服务地址'); }
+
+// ================== 服务端 API / 订单记录 ==================
+const SVC_KEY='ai_kb_service', ORDERS_KEY='ai_kb_orders';
+function serviceBase(){ try{ return (localStorage.getItem(SVC_KEY)||'http://127.0.0.1:8787').replace(/\/+$/,''); }catch(e){ return 'http://127.0.0.1:8787'; } }
+function saveService(){ const v=($('svcAddr').value||'').trim().replace(/\/+$/,''); if(!/^https?:\/\//.test(v)){setSt('服务地址需以 http:// 或 https:// 开头');return} try{localStorage.setItem(SVC_KEY,v)}catch(e){} refreshPayHint(); setSt('支付服务地址已保存：'+v); }
+async function api(path,opt){
+  opt=opt||{};
+  const r=await fetch(serviceBase()+path,{method:opt.method||'GET',headers:{'Content-Type':'application/json',...(opt.headers||{})},body:opt.body});
+  return r.json();
+}
+function localOrders(){ try{ return JSON.parse(localStorage.getItem(ORDERS_KEY)||'[]'); }catch(e){ return []; } }
+function saveLocalOrder(o){
+  const a=localOrders();
+  if(!a.some(x=>x.orderId===o.orderId)){ a.push(o); try{localStorage.setItem(ORDERS_KEY,JSON.stringify(a))}catch(e){} }
+}
+function exportOrders(){
+  const a=localOrders();
+  if(!a.length){ setSt('暂无订单记录'); return; }
+  dl(JSON.stringify({exportedAt:fmtTime(Date.now()),orders:a},null,2),'订单记录.json','application/json');
+  setSt('已导出 '+a.length+' 条订单记录');
+}
+function showPayFail(msg){
+  $('payStep2').style.display='none';$('payStep3').style.display='block';
+  $('payOk').textContent='⚠️ 支付未完成';$('payOk').className='payMsg bad';
+  $('payCode').textContent='--';
+  $('payEffect').textContent=msg+'。未发放卡密，不会扣费。';
+  setSt('支付未完成：'+msg);
+}
+function applyPaidOrder(o){
+  activateDays(o.days||PAY_PLANS[o.plan].days,(o.planName||'')+'卡密');
+  saveLocalOrder(o);
+  $('payStep2').style.display='none';$('payStep3').style.display='block';
+  $('payOk').textContent='✅ '+(o.channelName||'支付')+' '+(o.amount||'')+'¥ 成功，服务端已签发卡密';$('payOk').className='payMsg ok';
+  $('payCode').textContent=o.code||'--';
+  $('payEffect').textContent='订单 '+o.orderId+' · '+(o.channelName||'')+' · '+o.paidAt+' · UID '+o.uid+' · 有效期 '+(o.days||'')+' 天，卡密已自动核销激活，可在后台「订单记录」查到';
+  $('payDesc').textContent='支付成功后由服务端签发对应有效期的卡密并立即生效。';
+  setSt('支付成功 · '+o.code+' · 订单 '+o.orderId);
+  refreshPayHint();
+}
+
+// 激活：按卡密有效期顺延
+function activateDays(days,label){
+  const base=Math.max(Date.now(),meInfo.trialEnd||0);
+  meInfo.trialEnd=base+days*86400000;
+  saveMe();tickTrial();
+  setSt('已激活'+label+'，有效期顺延 '+days+' 天');
+}
+function consumeCard(rec,pool){
+  rec.status='used';rec.usedAt=fmtTime(Date.now());savePool(pool);return rec;
+}
+async function activateByCode(){
+  const code=($('actCode').value||'').trim().toUpperCase();if(!code){setSt('请先输入卡密');return}
+  // 优先走服务端：服务端卡密池为准，核销并绑定 UID
+  try{
+    const r=await api('/api/cards/activate',{method:'POST',body:JSON.stringify({code,uid:meInfo.uid,nickname:meInfo.name})});
+    if(r.ok){
+      activateDays(r.days,PAY_PLANS[r.plan].name+'卡密');
+      saveLocalOrder({orderId:'LOCAL-'+Date.now(),uid:meInfo.uid,nickname:meInfo.name,plan:r.plan,
+        planName:PAY_PLANS[r.plan].name,amount:PAY_PLANS[r.plan].price,days:r.days,
+        channel:'card',channelName:'卡密激活',status:'paid',createdAt:fmtTime(Date.now()),
+        paidAt:fmtTime(Date.now()),code,payMode:'card'});
+      $('actCode').value='';return;
+    }
+    setSt('激活失败：'+(r.msg||r.error||'服务端拒绝'));return;
+  }catch(e){ /* 无服务端时降级为本地卡密池校验 */ }
+  const pool=loadPool(),r=parseCard(code,poolSecret(pool));
+  if(!r.ok){setSt('激活失败：'+r.msg+'（离线校验）');return}
+  const rec=pool.cards.find(c=>c.code===code);
+  if(!rec){setSt('激活失败：签名有效，但不在本地卡密池中');return}
+  if(rec.status!=='unused'){setSt('激活失败：该卡密已'+(rec.status==='used'?'被使用':'作废'));return}
+  if(rec.plan!==r.plan){setSt('激活失败：卡密档位异常');return}
+  consumeCard(rec,pool);
+  activateDays(rec.days||PAY_PLANS[r.plan].days,PAY_PLANS[r.plan].name+'卡密');
+  $('actCode').value='';
+}
+
+// ================== 充值套餐弹窗 ==================
+let payPlan='',payChannel='';
+function openRecharge(){
+  payPlan='';payChannel='';
+  $('planGrid').innerHTML=Object.entries(PAY_PLANS).map(([k,v])=>{
+    const n=poolStat().byPlan(k);
+    return '<button class="planCard" id="pc-'+k+'" onclick="selectPlan(\''+k+'\')"><b>'+v.name+'</b><div class="price">'+v.price+'¥</div><small>有效期 '+v.days+' 天 · 余 '+n+' 张</small></button>';
+  }).join('');
+  $('payStep1').style.display='block';$('payStep2').style.display='none';$('payStep3').style.display='none';
+  $('payDesc').textContent='选择套餐后可选微信 / 支付宝付款，支付成功后自动发放对应有效期的卡密并立即生效。';
+  $('payModal').classList.add('on');refreshPayHint();
+  api('/api/plans').then(d=>{ if(!d.plans)return;
+    d.plans.forEach(p=>{ const el=document.querySelector('#pc-'+p.key+' small'); if(el) el.textContent='有效期 '+p.days+' 天 · 服务端余 '+p.stock+' 张'; });
+  }).catch(()=>{});
+}
+function closeRecharge(){ $('payModal').classList.remove('on'); }
+function selectPlan(k){
+  payPlan=k;[...$('planGrid').children].forEach(b=>b.classList.toggle('on',b.id==='pc-'+k));
+  const v=PAY_PLANS[k];$('payChosen').textContent='已选 '+v.name+' · '+v.price+'¥ · 有效期 '+v.days+' 天';
+  $('payStep1').style.display='none';$('payStep2').style.display='block';
+  payChannel='';$('chWx').classList.remove('on');$('chAli').classList.remove('on');
+}
+function backToPlans(){ $('payStep2').style.display='none';$('payStep1').style.display='block'; }
+function selectChannel(c){ payChannel=c;$('chWx').classList.toggle('on',c==='wx');$('chAli').classList.toggle('on',c==='ali'); }
+function refreshPayHint(){
+  const t=poolStat(),h=$('payHint');if(!h)return;
+  h.textContent='本地卡密池 '+t.unused+' 张 · 支付服务端 '+serviceBase();
+  h.className='payMsg';
+  api('/api/health').then(d=>{ if(!d.ok)return;
+    h.textContent='服务端已连接 · '+(d.mode==='mock'?'模拟支付':'真实支付')+' · 卡密余 '+d.unused+' 张 · 订单 '+d.orders+' 笔';
+    h.className='payMsg ok';
+  }).catch(()=>{ h.textContent='⚠️ 未连接支付服务端 '+serviceBase()+'（下单不可用，卡密激活可离线校验）'; h.className='payMsg bad'; });
+}
+async function doPay(){
+  if(!payPlan){setSt('请先选择套餐');return}
+  if(!payChannel){setSt('请选择微信或支付宝支付渠道');return}
+  if(!(meInfo.name&&meInfo.uid)){ showPayFail('请先在「我的」分栏登录 / 注册获取 UID'); return; }
+  const v=PAY_PLANS[payPlan],chn=payChannel==='wx'?'微信支付':'支付宝';
+  setSt('正在'+chn+'下单 '+v.price+'¥ …');
+  let r;
+  try{
+    r=await api('/api/orders',{method:'POST',body:JSON.stringify({uid:meInfo.uid,nickname:meInfo.name,plan:payPlan,channel:payChannel})});
+  }catch(e){ showPayFail('无法连接支付服务端（'+serviceBase()+'），请启动 pay_server.py 或检查⚙️服务地址'); return; }
+  if(r.error){ showPayFail(r.error); return; }
+  const o=r.order;
+  setSt('订单 '+o.orderId+' 已创建，等待'+chn+'付款');
+  if(r.pay&&r.pay.mode==='mock'){
+    let c;
+    try{ c=await api('/api/pay/confirm?order='+encodeURIComponent(o.orderId)); }
+    catch(e){ showPayFail('服务端发卡请求失败'); return; }
+    if(c.ok&&c.order&&c.order.status==='paid'){ applyPaidOrder(c.order); return; }
+    showPayFail(c.msg||'支付未完成');return;
+  }
+  // 真实支付：展示商户二维码 / 收银台，轮询订单状态等待回调发卡
+  $('payStep2').style.display='none';$('payStep3').style.display='block';
+  $('payOk').textContent='⏳ 请用'+chn+'扫码付款，等待服务端确认';$('payOk').className='payMsg';
+  $('payCode').textContent=r.pay.qrCode||r.pay.codeUrl||r.pay.code_url||r.pay.payUrl||'请在商户收银台完成付款';
+  $('payEffect').textContent='订单 '+o.orderId+' · 金额 '+o.amount+'¥ · 付款成功后商户回调 /api/notify/'+payChannel+' 由服务端签发卡密';
+  let n=0;
+  const timer=setInterval(async()=>{
+    n++;
+    if(n>120||!$('payModal').classList.contains('on')){ clearInterval(timer); return; }
+    try{
+      const q=await api('/api/orders/'+encodeURIComponent(o.orderId));
+      if(q.status==='paid'){ clearInterval(timer); applyPaidOrder(q); }
+      else if(q.status==='failed'){ clearInterval(timer); showPayFail(q.failReason||'订单失败'); }
+    }catch(e){}
+  },1500);
+}
+function copyPayCode(){ const t=$('payCode').textContent; if(navigator.clipboard)navigator.clipboard.writeText(t); setSt('卡密已复制：'+t); }
+
+function doLogin(){
+  const n=($('loginName').value||'').trim();
+  if(!n){ setSt('请先输入昵称'); return; }
+  meInfo.name=n;
+  if(!meInfo.uid) meInfo.uid=nextUid();
+  startTrial();
+  saveMe(); renderMe(); tickTrial();
+  setSt('欢迎 '+n+' · UID '+meInfo.uid+' · 试用 30 分钟');
+}
+function logoutMe(){
+  meInfo.name=''; meInfo.uid=''; meInfo.avatar='';
+  saveMe(); renderMe();
+  setSt('已退出登录，可重新输入昵称注册');
+}
+function renderMe(){
+  const logged=!!(meInfo.name&&meInfo.uid);
+  $('meLogin').style.display=logged?'none':'block';
+  $('meProfile').style.display=logged?'block':'none';
+  if(!logged){ $('loginName').value=''; return; }
+  $('meName').textContent=meInfo.name;
+  if($('svcAddr')) $('svcAddr').value=serviceBase();
+  $('meUid').textContent=meInfo.uid;
+  if($('meNameInput') && document.activeElement!==$('meNameInput')) $('meNameInput').value=meInfo.name;
+  const av=$('meAvatar');
+  av.innerHTML=meInfo.avatar?'<img src="'+meInfo.avatar+'" alt="头像">':'🐱';
+  if($('meSkin')) $('meSkin').textContent=(state.skinName&&state.skinName.trim())||'默认皮肤';
+}
+function saveMeProfile(){
+  const n=$('meNameInput').value.trim();
+  if(n) meInfo.name=n;
+  saveMe(); renderMe(); setSt('资料已保存');
+}
+function pickAvatar(){ $('meAvatarIn').click(); }
+function changeAvatar(input){
+  const f=input.files&&input.files[0]; input.value='';
+  if(!f) return;
+  if(f.size>2*1024*1024){ setSt('头像图片请小于 2MB'); return; }
+  const r=new FileReader();
+  r.onload=()=>{ const im=new Image();
+    im.onload=()=>{ const sz=120, c=document.createElement('canvas'); c.width=sz; c.height=sz;
+      const x=c.getContext('2d'); const m=Math.min(im.width,im.height);
+      x.drawImage(im,(im.width-m)/2,(im.height-m)/2,m,m,0,0,sz,sz);
+      meInfo.avatar=c.toDataURL('image/png'); saveMe(); renderMe(); setSt('头像已更新'); };
+    im.onerror=()=>setSt('头像图片读取失败');
+    im.src=r.result; };
+  r.readAsDataURL(f);
+}
+
+// ================== 初始化 ==================
+loadMe();
+refreshPayHint();
+refreshFontSel(); applyScreenFont(); buildKeys(); initPetal();
+toggleLive(true);
+</script>
+</body>
+</html>
